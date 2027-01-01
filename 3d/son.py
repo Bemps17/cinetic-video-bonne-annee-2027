@@ -39,6 +39,20 @@ def musique():
     m = b.decode(b.MUSIC, extra=("-ss", str(b.START), "-t", str(b.DUR + 6))).reshape(-1, 2); i, d, h = int(16.90 * SR), int(3.63 * SR), int(.03 * SR); out = m[:N].copy(); z = m[i + d - h:][:N - i + h]
     f = np.ones(len(z)); f[:2 * h] = np.linspace(0, 1, 2 * h); out[i - h:i - h + len(z)] = out[i - h:i - h + len(z)] * np.sqrt(1 - f)[:, None] + z * np.sqrt(f)[:, None]; r = np.zeros((N, 2)); r[:len(out)] = out; return r
 
+# morceaux pour la version « copains » : fichier, reprise placee au coup de langue, gros accord final place quand « On se revoit en 2028 » s'allume (reperes dans le morceau, s)
+PISTES = {"hot-swing": ("Hot Swing", 17.80, 45.45), "boogie-party": ("Boogie Party", 21.50, 259.52), "rocket-power": ("Rocket Power", 129.56, 147.02)}
+PISTE, REPRISE, FINAL, COUPE = None, an.T_HIT + .01, 17.95, (K + .005, S7 + .005)
+
+def attaque(x, at):
+    """Instant exact de la montee du son la plus forte autour de `at`."""
+    g = int(.004 * SR); a = int((at - .07) * SR); y = x[a:a + int(.14 * SR)].mean(1); e = np.log10((y[:len(y) // g * g].reshape(-1, g) ** 2).mean(1) + 1e-6); d = e[3:] - e[:-3]; return (a + (d.argmax() + 2) * g) / SR
+
+def musique_fete():
+    """La musique se coupe net quand la boule frappe, puis repart quand le 7 est chasse, sur la vraie fin du morceau."""
+    nom, m, f = PISTES[PISTE]; x = b.decode(ROOT / f"audio/{nom}.mp3", extra=("-vn",)).reshape(-1, 2); m, f = attaque(x, m), attaque(x, f); i, j = (round(c * SR) for c in COUPE); r = np.zeros((N, 2))
+    a = round((m - REPRISE) * SR); k = max(0, -a); r[k:i] = x[a + k:a + i]; z = x[round((f - FINAL) * SR) + j:][:N - j]; r[j:j + len(z)] = z
+    w = int(.012 * SR); r[i - w:i] *= np.linspace(1, 0, w)[:, None]; r[j:j + w // 3] *= np.linspace(0, 1, w // 3)[:, None]; v = r[int(2 * SR):int(15 * SR)]; return r * .30 / np.sqrt((v ** 2).mean())
+
 def riser(a=8.56, z=8.975):
     """Montee avant l'impact : les scintillements CC0 joues a l'envers + souffle qui s'ouvre ; silence d'un souffle juste avant le choc."""
     n = int((z - a) * SR); u = np.linspace(0, 1, n); x = b.sfx("shimmer-880771")[:n][::-1]; x = np.r_[np.zeros(n - len(x)), x]
@@ -46,7 +60,7 @@ def riser(a=8.56, z=8.975):
     return (x * .7 + lo * (1 - u) + hi * u * 1.4) * u ** 2.2 * np.clip((1 - u) * n / (.012 * SR), 0, 1)
 
 def stems():
-    music = musique()
+    music = musique_fete() if PISTE else musique()
     lp = sosfiltfilt(butter(2, 650, "low", fs=SR, output="sos"), music, axis=0); k = np.interp(T, [8.50, 8.60, 8.97, 8.985], [0, 1, 1, 0])[:, None]       # ralenti : la musique passe sous l'eau, puis explose
     music = music * (1 - k) + lp * k * .85
     duck = np.interp(T, [0, .25, 8.50, 8.60, 8.97, 8.985, 9.12, 9.17, 9.60, 9.85, 10.40, 10.44, 10.62, 10.85, 12.9, 13.9, 14.15, 14.6, 15.2, 15.73, 15.755, 16.0, 16.3, 16.5, 16.53, 16.8, 17.1, 17.33, 17.36, 17.65, 19.5, 20], [0, 1, 1, .8, .55, 1, 1, .45, .45, .9, .9, .55, .6, 1, 1, .7, .38, .38, .72, .72, .45, .5, .8, .8, .5, .55, .95, .95, .6, 1, 1, 0]); music *= duck[:, None]
@@ -68,5 +82,6 @@ def check():
     print("impacts : ecart median", round(float(np.median(D)), 2), "image, pire", round(max(D), 2))
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["controle"]: check()
-    else: b.stems = stems; b.build(ROOT / "out/son-3d.wav")
+    A = sys.argv[1:]; PISTE = next((a for a in A if a in PISTES), None)
+    if "controle" in A: check()
+    else: b.stems = stems; b.build(ROOT / f"out/son-3d{'-' + PISTE if PISTE else ''}.wav")

@@ -50,3 +50,13 @@ Versions d'écoute de Freesound, recadrées, filtrées et mixées.
 
 Version 3D : la montée avant l'impact et le ronronnement du néon sont fabriqués par `3d/son.py`.
 Fin 2028 : la musique est prolongée à 20 s, avec un raccord qui amène son accord final.
+
+## Musiques proposées pour la version « copains » (20 s, fin 2028)
+
+Une seule sera gardée dans la vidéo finale. Licence des trois : CC BY 4.0, crédit obligatoire.
+
+- "Hot Swing" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License. http://creativecommons.org/licenses/by/4.0/
+- "Boogie Party" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License. http://creativecommons.org/licenses/by/4.0/
+- "Rocket Power" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License. http://creativecommons.org/licenses/by/4.0/
+
+Modifications : extraits coupés, recalés sur l'image et mélangés aux bruitages.
