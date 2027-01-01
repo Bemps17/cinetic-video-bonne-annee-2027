@@ -100,7 +100,7 @@ class Scene:
         for g in (f - 1, f + 1, f):
             p, a, lens, foc, stop = an.camera(t + (g - f) / FPS); s.cam.location = p; s.cam.rotation_euler = (Vector(a) - Vector(p)).to_track_quat("-Z", "Y").to_euler()
             s.cam.keyframe_insert("location", frame=g); s.cam.keyframe_insert("rotation_euler", frame=g)
-        d = s.cam.data; d.lens = lens; d.dof.focus_distance = foc; d.dof.aperture_fstop = stop; s.S.frame_set(f)
+        d = s.cam.data; d.lens = lens; d.shift_y = an.shift(t); d.dof.focus_distance = foc; d.dof.aperture_fstop = stop; s.S.frame_set(f)
     def frame(s, t, path):
         f = round(t * FPS); s.set(t)
         exr = str(path) + ".exr"; s.S.render.filepath = exr; bpy.ops.render.render(write_still=True)

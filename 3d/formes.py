@@ -16,7 +16,7 @@ def volume(mask, x0, z1, g, h, r):
     b = np.broadcast_to(b, a.shape[:2] + (len(Y),)); a = np.broadcast_to(a, b.shape)
     F = np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - r
     v, f, _, _ = marching_cubes(gaussian_filter(F, .9), 0)
-    hw = np.median(np.r_[-d[d < 0]]) * 2; loc = cv2.GaussianBlur(cv2.dilate(-d, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(hw * Q * 2) | 1,) * 2)), (0, 0), hw * Q * .35)      # demi-largeur locale du trait
+    hw = np.median(np.r_[-d[d < 0]]) * 2; loc = cv2.GaussianBlur(cv2.dilate(-d, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(hw * Q * 1.3) | 1,) * 2)), (0, 0), hw * Q * .22)      # demi-largeur locale du trait
     u = map_coordinates(-d / np.maximum(loc, .3 * hw), [v[:, 0] * g * Q, v[:, 1] * g * Q], order=1, mode="nearest")      # 0 au bord, 1 au coeur du trait : place du ruban LED
     return np.c_[x0 + v[:, 1] * g, Y[0] + v[:, 2] * g, z1 - v[:, 0] * g].astype(np.float32), f.astype(np.int32), np.clip(u, 0, 1.2).astype(np.float32)
 

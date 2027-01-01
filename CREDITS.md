@@ -38,3 +38,11 @@ Versions d'écoute de Freesound, recadrées, filtrées et mixées.
 | NYE Single Boom.wav | LOVEBURD | https://freesound.org/s/376660/ |
 | fireworkblast.wav | nfrae | https://freesound.org/s/167242/ |
 | single firework.wav | johnnyguitar01 | https://freesound.org/s/422079/ |
+| Fluorescent Light Flicker On (version 3D) | Qvantor | https://freesound.org/s/881763/ |
+| Lamp Single Ding Sound / Neon Lamp Ding Sound (version 3D) | TheArbuzikYT | https://freesound.org/s/840285/ |
+| Short Circuit (version 3D) | Qvantor | https://freesound.org/s/881277/ |
+| Bass Impact - Ki_01.mp3 (version 3D) | Kievinay | https://freesound.org/s/512389/ |
+| Suction Cup (version 3D) | michorvath | https://freesound.org/s/386885/ |
+| Breaker-1.wav (version 3D) | Deathscyp | https://freesound.org/s/404049/ |
+
+Version 3D : la montée avant l'impact et le ronronnement du néon sont fabriqués par `3d/son.py`.

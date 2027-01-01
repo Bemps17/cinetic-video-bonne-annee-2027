@@ -56,6 +56,7 @@ def tongue(t, n=70):
 def tip(t): return mouth(t) + (ANCH - mouth(t)) * max(reach(t), 0)
 
 # ---------- cameleon ----------
+LAG_HEAD, LAG_TAIL = .034, .058                                  # secondes de retard : environ 1 et 2 images
 def lerpk(t, keys):
     for (a, x), (b, y) in zip(keys, keys[1:]):
         if t <= b: return x + (y - x) * sm(t, a, b)
@@ -92,11 +93,13 @@ def base(t):
 
 def cham_pts(t, P, D, head=False, hw=None):
     """Points du dessin (px) -> monde, avec toutes les deformations du corps."""
-    o, s, lean, nod, curl = pose(t); P = np.array(P, float)
+    o, s, lean, nod, curl = pose(t); P = np.array(P, float); p1, p2 = pose(t - LAG_HEAD), pose(t - LAG_TAIL)
     w = np.ones(len(P)) if head else (sma(P[:, 0], 380, 600) * sma(-P[:, 1], -700, -560) if hw is None else hw)
+    q = (1 - w) * (0 if head else np.maximum(sma(-P[:, 1], -700, -560), sma(-P[:, 0], -490, -400)))      # la tete suit le corps, la queue suit encore apres
+    s = s * (1 - w - q) + p1[1] * w + p2[1] * q; lean = lean * (1 - w - q) + p1[2] * w + p2[2] * q; nod = p1[3]
     a = np.radians(nod - .42 * o) * w; c = np.array([560, 470.]); q = P - c
     P = c + np.c_[q[:, 0] * np.cos(a) - q[:, 1] * np.sin(a), q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a)]
-    X, Z = P[:, 0] - 645, 940 - P[:, 1]; s = min(.6, max(-.45, s)); g = 1 / math.sqrt(1 - s)
+    X, Z = P[:, 0] - 645, 940 - P[:, 1]; s = np.clip(s, -.45, .6); g = 1 / np.sqrt(1 - s)
     X = X * g + lean * Z * np.clip(Z / 900, 0, 1); Z = Z * (1 - s)
     u = air(t); r = -math.radians(26 * math.sin(PI * min(1, u * 1.02))) * (1 if 0 < u < 1 else 0)
     X, Z = X * math.cos(r) - (Z - 400) * math.sin(r), 400 + X * math.sin(r) + (Z - 400) * math.cos(r) if r else Z
@@ -116,7 +119,7 @@ def bump(t):
 
 def lines(t):
     """Les traits du cameleon : (points monde, rayon)."""
-    o, s, lean, nod, curl = pose(t); mix = base(t)[2]; out = []
+    o, s, lean, nod, curl = pose(t); curl = pose(t - LAG_TAIL)[4]; mix = base(t)[2]; out = []
     B = sq.BODY.copy(); B[:sq.NS] = tail(curl); u = np.linspace(0, 1, NB); ns = sq.NS
     D = np.zeros(NB); D[:ns] = -150 * (1 - np.linspace(0, 1, ns)) ** 1.3                  # la queue s'enroule aussi vers la camera
     R = np.full(NB, sq.R_LINE)
@@ -260,10 +263,14 @@ def flashes(t):
 
 # ---------- camera ----------
 CAM = [(0.0, (-1.9, -13.4, .50), (0, YB, .62), 42), (1.5, (.8, -14.0, .80), (0, YB, .70), 42), (2.7, (-2.6, -17.3, 2.9), (-.2, -1, 2.5), 29), (4.9, (-.6, -18.2, 4.5), (0, -.8, 2.8), 30),
-       (6.2, (2.0, -18.0, 4.5), (0, -.8, 2.9), 30), (7.7, (-1.0, -17.4, 4.3), (-.2, -.6, 3.2), 30), (8.28, (-3.6, -12.6, 3.9), (-1.25, 0, 4.0), 29), (8.50, (-3.9, -11.0, 3.7), (-.9, 0, 4.0), 28),
-       (8.90, (5.2, -11.2, 3.6), (.3, 0, 3.7), 30), (9.02, (5.9, -11.6, 3.5), (.8, 0, 3.4), 30), (9.45, (1.9, -14.8, 4.0), (-.1, -.3, 3.5), 30), (9.86, (-.6, -17.2, 4.5), (-.2, -1.0, 3.6), 29), (10.12, (-1.2, -17.3, 4.7), (-.1, -3, 3.8), 29),
+       (6.2, (1.5, -18.0, 4.5), (0, -.8, 2.9), 28.5), (7.7, (-1.0, -17.4, 4.3), (-.2, -.6, 3.2), 30), (8.28, (-3.6, -12.6, 3.9), (-1.25, 0, 4.0), 29), (8.50, (-3.9, -11.0, 3.7), (-.9, 0, 4.0), 28),
+       (8.90, (5.2, -11.2, 3.6), (.75, 0, 3.6), 25.5), (9.02, (5.6, -11.9, 3.5), (1.25, 0, 3.4), 25), (9.20, (4.2, -13.2, 3.7), (.75, -.1, 3.4), 26), (9.45, (1.9, -14.8, 4.0), (.25, -.3, 3.5), 27), (9.86, (-.6, -17.2, 4.5), (-.2, -1.0, 3.6), 29), (10.12, (-1.2, -17.3, 4.7), (-.1, -3, 3.8), 29),
        (10.47, (-1.3, -16.4, 3.9), (.05, -6, 1.9), 29), (11.15, (-.9, -18.0, 4.9), (0, -.8, 3.3), 28), (12.85, (1.1, -17.9, 5.0), (0, -.8, 3.4), 28), (13.95, (1.5, -12.3, 1.42), (.66, YB, 1.70), 41), (15.0, (1.15, -12.0, 1.36), (.66, YB, 1.74), 42)]
 _T = [c[0] for c in CAM]; _C = PchipInterpolator(_T, [[*c[1], *c[2], c[3]] for c in CAM])
+def shift(t):
+    """Decentrement vertical : garde le BF au-dessus de la legende de TikTok."""
+    return lerpk(t, [(1.6, 0), (2.7, -.045), (8.0, -.045), (8.4, 0), (9.2, 0), (9.7, -.07), (12.85, -.085), (13.95, -.02)])
+
 def camera(t):
     c = _C(min(15, max(0, t))); p, a, lens = c[:3].copy(), c[3:6].copy(), c[6]
     k = .10 * math.exp(-9 * (t - T_HIT)) * (t >= T_HIT) + .16 * math.exp(-7 * (t - T_POP)) * (t >= T_POP) + .07 * math.exp(-8 * (t - T_LAND)) * (t >= T_LAND)
