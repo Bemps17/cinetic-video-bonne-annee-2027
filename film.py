@@ -1,0 +1,246 @@
+"""Merci 2026 -> Bonne annee 2027. 15 s, 1080x1920, 60 i/s.
+
+Chaque image est une fonction du temps : draw(canvas, t).
+  python film.py storyboard      planche d'images fixes
+  python film.py still 7.0       une image
+  python film.py render          film muet out/video.mp4
+"""
+import math, subprocess, sys
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+import numpy as np
+import skia as sk
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / ".agents/skills/cinetic-studio/scripts"))
+from lettering import shape            # outils de lettrage de Cinetic
+from kinetic import roll
+import fx
+
+W, H, FPS, DUR = 1080, 1920, 60, 15.0
+FONT = str(ROOT / "fonts/InterDisplay-Medium.otf")
+GOLD, CREAM = (1.0, .76, .36), (1.0, .95, .84)
+PALETTE = [GOLD, (1, .90, .68), (.55, .76, 1), (1, .55, .50), GOLD]
+
+def sm(t, a, b):
+    x = np.clip((t - a) / (b - a), 0, 1)
+    return x * x * (3 - 2 * x)
+
+def col(c, a=1.0):
+    return sk.Color4f(c[0], c[1], c[2], float(min(1, max(0, a))))
+
+def text(s, size, y, tracking=0.0, tnum=False):
+    return shape(FONT, s, tracking=tracking, features={"tnum": True} if tnum else None
+                 ).place(size, W / 2, y, align=.5)
+
+MERCI, BONNE = text("Merci", 210, 800, -.015), text("Bonne année", 158, 800, -.015)
+Y26, Y27 = text("2026", 330, 1110, -.02, True), text("2027", 330, 1110, -.02, True)
+BEMPS = text("BEMPS", 84, 1300, .28)
+COUNT = {n: text(str(n), 210, 655, 0, True) for n in (3, 2, 1)}
+RING = (W / 2, 580, 175)
+FIXED, SIX, SEVEN = Y26.select("202"), Y26.select("6"), Y27.select("7")
+
+def samples(ink, n, seed):
+    s = sk.Surface(W, H); c = s.getCanvas(); c.clear(0)
+    c.drawPath(ink.path, sk.Paint(Color=0xFFFFFFFF, AntiAlias=True))
+    return fx.ink_points(s.toarray()[..., 3].astype(np.float32) / 255, n, seed=seed)
+
+@lru_cache(1)
+def world():
+    r = np.random.default_rng(2027)
+    n1, n2 = 900, 1100
+    w = {"merci": samples(MERCI, n1, 1), "year": samples(Y26, n2, 2), "bonne": samples(BONNE, 1100, 3)}
+    for k, n in (("merci", n1), ("year", n2), ("bonne", 1100)):
+        w[k + "0"] = np.c_[r.uniform(-60, W + 60, n), r.uniform(150, 1750, n)]
+        w[k + "p"] = r.uniform(0, 2 * np.pi, n); w[k + "s"] = r.uniform(.7, 2.3, n)
+        w[k + "r"] = r.uniform(0, 1, n)
+    w["amb"] = np.c_[r.uniform(0, W, 620), r.uniform(0, H, 620), r.uniform(.7, 3.6, 620), r.uniform(0, 6.28, 620)]
+    # depart, x, y, puissance, couleur, graine ; la premiere fusee nait dans le 2027
+    shots = [(9.00, 540, 1000, 1150, 0), (9.65, 250, 430, 800, 2), (10.20, 840, 360, 850, 1),
+             (10.75, 540, 290, 950, 0), (11.30, 190, 1500, 620, 3), (11.60, 890, 1510, 640, 2),
+             (12.10, 300, 330, 850, 4), (12.45, 800, 440, 850, 3), (12.90, 540, 340, 1250, 0)]
+    w["shots"] = []
+    for i, (t0, x, y, v, c) in enumerate(shots):
+        q = np.random.default_rng(100 + i); n = 230 if v > 900 else 160
+        z = q.uniform(-1, 1, n); a = q.uniform(0, 2 * np.pi, n); k = np.sqrt(1 - z * z)
+        sp = v * q.uniform(.82, 1.05, n)
+        w["shots"].append((t0, x, y, np.c_[np.cos(a) * k * sp, np.sin(a) * k * sp], PALETTE[c],
+                           q.uniform(1.25, 2.1, n), q.uniform(0, 6.28, n)))
+    return w
+
+def dots(c, p, size, a, color):
+    """Points lumineux, groupes par taille et opacite."""
+    a = np.broadcast_to(a, len(p)); qa = np.clip((a * 8).astype(int), 0, 8); qs = np.round(size * 2).astype(int)
+    for key in np.unique(qa * 100 + qs):
+        ia, s = divmod(int(key), 100)
+        if not ia: continue
+        m = (qa == ia) & (qs == s)
+        c.drawPoints(sk.Canvas.kPoints_PointMode, [sk.Point(float(x), float(y)) for x, y in p[m]],
+            sk.Paint(Color4f=col(color, ia / 8), StrokeWidth=max(1., s) * 1.5, StrokeCap=sk.Paint.kRound_Cap,
+                     AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
+
+def gather(w, k, t, a, b):
+    """La poussiere quitte sa derive et se pose sur les lettres, de gauche a droite."""
+    tgt, src = w[k], w[k + "0"]
+    d = (tgt[:, 0] - 120) / 840 * .45 + w[k + "r"] * .25
+    p = sm(t, a + d, b + d)[:, None]
+    drift = np.c_[np.sin(t * .9 + w[k + "p"]) * 26, np.cos(t * .7 + w[k + "p"]) * 20 - t * 8]
+    q = src + drift
+    swirl = np.sin(p * np.pi) * np.c_[-(tgt - q)[:, 1], (tgt - q)[:, 0]] * .22
+    return q + (tgt - q) * p + swirl, p[:, 0]
+
+def lights(c, t):
+    w = world()
+    A = w["amb"]
+    y = (A[:, 1] + t * (9 + 7 * A[:, 2])) % H
+    x = A[:, 0] + np.sin(t * .5 + A[:, 3]) * 18
+    dots(c, np.c_[x, y], A[:, 2], (.42 + .34 * np.sin(t * 2 + A[:, 3])) * (1 - .45 * sm(t, 4.6, 5.4)), GOLD)
+    if t < 2.9:                                   # 0-3 s : la poussiere ecrit Merci 2026
+        for k, a in (("merci", .15), ("year", .5)):
+            p, u = gather(w, k, t, a, a + 1.05)
+            dots(c, p, w[k + "s"], .8 * (1 - sm(t, 2.1, 2.8)) * (.55 + .45 * u), GOLD)
+    if 4.45 < t < 8.5:                            # Merci redevient poussiere puis cadran
+        n = len(w["merci"]); ang = np.arange(n) / n * 2 * np.pi - np.pi / 2
+        order = np.argsort(w["merci"][:, 0]); src = w["merci"][order]
+        jit = (w["mercir"] - .5) * 16
+        ring = np.c_[RING[0] + np.cos(ang) * (RING[2] + jit), RING[1] + np.sin(ang) * (RING[2] + jit)]
+        p = sm(t, 4.5 + w["mercir"] * .12, 4.95 + w["mercir"] * .12)[:, None]
+        pos = src + (ring - src) * p
+        left = 1 - ((t - 5) % 1) if 5 <= t < 8 else (1. if t < 5 else 0.)
+        on = np.where(np.arange(n) / n <= left, .85, .10)
+        if t >= 7.85:                             # le cadran tombe dans le chiffre 6
+            f = sm(t, 7.85, 8.15); cx, cy = SIX.anchor()
+            pos = pos + (np.array([cx, cy]) - pos) * f; on = .8 * (1 - sm(t, 8.05, 8.3)) * np.ones(n)
+        dots(c, pos, w["mercis"], on * sm(t, 4.45, 4.65), GOLD)
+    if 8.4 < t < 9.0:                             # aspiration avant l'explosion
+        r = (1 - sm(t, 8.4, 9.0)) * 900 * (.35 + .65 * w["yearr"]) + 20
+        a = w["yearp"] + t * 1.5
+        dots(c, np.c_[540 + np.cos(a) * r, 1000 + np.sin(a) * r], w["years"], .7 * sm(t, 8.4, 8.7), GOLD)
+    if 9.1 < t < 10.9:                            # la poussiere ecrit Bonne annee
+        u = sm(t, 9.1 + w["bonner"] * .25, 9.75 + w["bonner"] * .25)[:, None]
+        pos = np.array([540, 1000]) + (w["bonne"] - [540, 1000]) * u
+        dots(c, pos, w["bonnes"], .8 * (1 - sm(t, 10.2, 10.8)), GOLD)
+    for t0, x, y, v, color, life, ph in w["shots"]:
+        if t0 > 9.1 and t0 - .6 < t < t0:         # fusee montante
+            for j in range(14):
+                u = (t - j * .012 - (t0 - .6)) / .6
+                if u > 0:
+                    yy = H + 40 + (y - H - 40) * (1 - (1 - u) ** 2)
+                    c.drawCircle(x + math.sin(u * 9) * 5, yy, 4.2 - j * .25,
+                        sk.Paint(Color4f=col(CREAM, .8 * (1 - j / 14)), AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
+        age = t - t0
+        if 0 <= age < 2.2:
+            def at(s):
+                s = np.maximum(s, 0); e = (1 - np.exp(-2.1 * s)) / 2.1
+                return np.c_[x + v[:, 0] * e, y + v[:, 1] * e + 62 * s * s]
+            fade = np.clip(1 - age / life, 0, 1) ** 1.1
+            fade = fade * np.where(age > .9, .65 + .35 * np.sin(age * 38 + ph), 1)
+            for lag, g, wd in ((.20, .28, 2.2), (.10, .55, 3.0), (.045, 1., 4.0)):
+                p0, p1 = at(np.full(len(v), age - lag)), at(np.full(len(v), age))
+                q = np.clip((fade * g * 6).round().astype(int), 0, 6)
+                for lv in range(1, 7):
+                    m = q == lv
+                    if m.any():
+                        pts = np.stack([p0[m], p1[m]], 1).reshape(-1, 2)
+                        mix = tuple(ch + (1 - ch) * max(0, 1 - age * 3) for ch in color)
+                        c.drawPoints(sk.Canvas.kLines_PointMode, [sk.Point(float(a), float(b)) for a, b in pts],
+                            sk.Paint(Color4f=col(mix, lv / 6), StrokeWidth=wd, StrokeCap=sk.Paint.kRound_Cap,
+                                     AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
+
+def ink(c, item, a, reveal=1.0, color=CREAM):
+    """Lettre nette ; reveal la decouvre de gauche a droite avec un bord doux."""
+    if a <= 0 or reveal <= 0: return
+    p = sk.Paint(Color4f=col(color, a), AntiAlias=True)
+    if reveal < 1:
+        l, _, r, _ = item.ink; e = l - 140 + (r - l + 280) * reveal
+        p.setShader(sk.GradientShader.MakeLinear([sk.Point(e - 140, 0), sk.Point(e, 0)],
+            [col(color, a).toColor(), col(color, 0).toColor()]))
+    c.drawPath(item.path, p)
+
+def words(c, t):
+    ink(c, MERCI, 1 - sm(t, 4.45, 4.75), sm(t, .95, 2.15))
+    if t < 2.5: ink(c, Y26, 1, sm(t, 1.3, 2.5))
+    else:                                         # 202 ne bouge plus jamais
+        ink(c, FIXED, 1)
+        roll(c, SIX, SEVEN, float(sm(t, 8.06, 8.42)), sk.Paint(Color4f=col(CREAM), AntiAlias=True),
+             next_paint=sk.Paint(Color4f=col((1, .80, .42)), AntiAlias=True))
+    for n, t0 in ((3, 5), (2, 6), (1, 7)):
+        if t0 <= t < t0 + 1:
+            u = t - t0; s = 1 + .16 * math.exp(-u * 11); item = COUNT[n]; x, y = item.anchor()
+            c.save(); c.translate(W / 2, RING[1]); c.scale(s, s); c.translate(-x, -y)
+            ink(c, item, 1 - sm(u, .88, 1.0)); c.restore()
+    ink(c, BONNE, 1, sm(t, 9.45, 10.35))
+    ink(c, BEMPS, sm(t, 10.9, 11.5), 1, GOLD)
+
+@lru_cache(4)
+def small(s): return sk.Surface(W // 4, H // 4)
+
+def draw(c, t):
+    c.drawPaint(sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
+        [sk.Point(0, 0), sk.Point(0, H)], [0xFF040820, 0xFF0A1740, 0xFF132660], [0, .62, 1])))
+    flash = sum(math.exp(-(t - s[0]) * 7) * s[3].__abs__().max() / 1200 for s in world()["shots"] if t >= s[0])
+    if flash > .01:
+        c.drawPaint(sk.Paint(Dither=True, BlendMode=sk.BlendMode.kPlus, Shader=sk.GradientShader.MakeRadial(
+            sk.Point(540, 800), 1300, [col((.50, .42, .40), min(.5, flash * .42)).toColor(), 0])))
+    s = small(0); q = s.getCanvas(); q.clear(0)   # halo : lumieres floutees a 1/4 de taille
+    q.save(); q.scale(.25, .25); lights(q, t)
+    glow = .45 + .35 * math.exp(-max(0, t - 8.3) * 3) * (t > 8.3)
+    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, GOLD); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3), 1, GOLD)
+    q.restore()
+    lights(c, t)
+    for sig, a in ((9, .75), (30, .6)):
+        p = sk.Paint(BlendMode=sk.BlendMode.kPlus, Alphaf=a, ImageFilter=sk.ImageFilters.Blur(sig, sig))
+        c.drawImageRect(s.makeImageSnapshot(), sk.Rect.MakeWH(W, H), sk.SamplingOptions(sk.FilterMode.kLinear), p)
+    if t > 9:                                     # zone calme sous le texte
+        a = .62 * float(sm(t, 9.3, 10.1))
+        c.drawRect(sk.Rect.MakeLTRB(0, 540, W, 1420), sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
+            [sk.Point(0, 540), sk.Point(0, 1420)], [0x00060C28, col((.024, .047, .157), a).toColor(),
+             col((.024, .047, .157), a).toColor(), 0x00060C28], [0, .22, .8, 1])))
+    words(c, t)
+
+def image(t):
+    s = sk.Surface(W, H); draw(s.getCanvas(), t); return s.toarray(colorType=sk.kRGBA_8888_ColorType)[..., :3]
+
+BOARD = [(.6, "0,6 s", "La poussière d'or", "se rassemble"), (3.0, "3,0 s", "« Merci 2026 »", "net et immobile"),
+         (4.8, "4,8 s", "« Merci » redevient", "poussière"), (5.3, "5,3 s", "3… le cadran", "se vide"),
+         (7.4, "7,4 s", "1… « 202 »", "ne bouge jamais"), (8.22, "8,2 s", "Le 6 bascule", "et devient 7"),
+         (9.25, "9,2 s", "2027 explose :", "premier feu"), (10.5, "10,5 s", "« Bonne année »", "se dessine"),
+         (12.35, "12,3 s", "Feux d'artifice,", "signature BEMPS"), (14.6, "14,6 s", "Image finale", "calme")]
+
+def storyboard(out):
+    w, h, g, cap = 400, 711, 32, 150
+    S = sk.Surface(g + 5 * (w + g), g + 2 * (h + cap)); c = S.getCanvas(); c.clear(0xFF0B0D14)
+    face = sk.Typeface.MakeFromFile(FONT)
+    for i, (t, tc, a, b) in enumerate(BOARD):
+        x, y = g + i % 5 * (w + g), g + i // 5 * (h + cap)
+        arr = np.ascontiguousarray(np.dstack([image(t), np.full((H, W), 255, np.uint8)]))
+        c.drawImageRect(sk.Image.fromarray(arr, colorType=sk.kRGBA_8888_ColorType), sk.Rect.MakeXYWH(x, y, w, h),
+                        sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear))
+        for s, dy, size, k in ((tc, 36, 27, 0xFFFFC25C), (a, 72, 27, 0xFFF4F1E8), (b, 106, 27, 0xFFF4F1E8)):
+            c.drawString(s, x, y + h + dy, sk.Font(face, size), sk.Paint(Color=k, AntiAlias=True))
+    S.makeImageSnapshot().save(str(out), sk.kPNG)
+
+def segment(job):
+    a, b, out = job
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+        "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium",
+        "-crf", "17", "-threads", "1", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)],
+        stdin=subprocess.PIPE)
+    for f in range(a, b): p.stdin.write(image((f + .5) / FPS).tobytes())
+    p.stdin.close(); assert p.wait() == 0
+    return out
+
+def render(out):
+    n = int(DUR * FPS); cuts = np.linspace(0, n, 13).astype(int)
+    jobs = [(int(a), int(b), ROOT / f"out/part{i:02}.mp4") for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
+    with ProcessPoolExecutor(4) as ex: parts = list(ex.map(segment, jobs))
+    lst = ROOT / "out/parts.txt"; lst.write_text("".join(f"file '{p}'\n" for p in parts))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], check=True)
+    for p in parts + [lst]: p.unlink()
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "storyboard"
+    if cmd == "storyboard": storyboard(ROOT / "docs/storyboard.png")
+    elif cmd == "still": sk.Image.fromarray(np.ascontiguousarray(np.dstack([image(float(sys.argv[2])), np.full((H, W), 255, np.uint8)])), colorType=sk.kRGBA_8888_ColorType).save(str(ROOT / "out/still.png"), sk.kPNG)
+    elif cmd == "render": render(ROOT / "out/video.mp4")
