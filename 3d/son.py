@@ -59,7 +59,7 @@ def musique_fete():
 PRIVE, VERSION = ROOT / "prive/Thunderstruck.mp3", None
 OUVRE, STOP, SLAM = [(0, 0), (1.0, .18), (3.0, .55), (6.0, .85), (8.0, 1)], K + .012, 162.86
 VERSIONS = {
-    "prive-1": [((29.74, 9.01), 0, STOP, -15.5, OUVRE), ((SLAM, 17.95), 17.44, 20, -10.5, [(18.7, 1), (19.95, 0)])],                                             # la montee, puis THUNDERSTRUCK sur 2028
+    "prive-1": [((29.74, 9.01), 0, STOP, -15.5, OUVRE), ((SLAM, 17.95), 17.44, an.DUREE, -10.5, [(19.7, 1), (20.1, .9), (20.5, .62), (20.8, .34), (21.02, .12), (21.15, 0)])],                                             # la montee, puis THUNDERSTRUCK sur 2028
     "prive-2": [((SLAM, 9.01), 0, STOP, -11.5, [(0, 0), (1.0, .10), (3.0, .32), (6.0, .6), (8.0, .85), (8.5, 1)]), ((280.555, 17.95), 17.93, 20, -10, [(18.5, 1), (19.95, 0)])],  # une seule prise, puis l'accord de fin
     "prive-3": [((0.895, 2.95), 2.90, 8.03, -16, [(2.9, .12), (4.0, .3), (5.5, .6), (7.6, 1)]), ((SLAM, 9.01), 8.49, STOP, -11, []), ((280.555, 17.95), 17.93, 20, -10, [(18.5, 1), (19.95, 0)])]}  # des blancs partout
 
@@ -68,14 +68,22 @@ def queue(z, sec=1.1):
     n = int(sec * SR); g = np.random.default_rng(8); ir = g.standard_normal((n, 2)) * np.exp(-np.arange(n) / SR / .20)[:, None]; ir = sosfiltfilt(butter(2, [180, 3800], "band", fs=SR, output="sos"), ir, axis=0)
     e = z[-int(.40 * SR):] * np.linspace(0, 1, int(.40 * SR))[:, None] ** 2; w = np.stack([fftconvolve(e[:, c], ir[:, c]) for c in (0, 1)], 1)[len(e):]; return w * np.sqrt((z[-int(.2 * SR):] ** 2).mean() / (w[:int(.1 * SR)] ** 2).mean()) * .35
 
+def resonance(e, t, a, c, tau=.38, niveau=.30):
+    """Pendant le fondu, ce qu'on enleve part resonner dans la salle : la fin s'eloigne au lieu de disparaitre."""
+    n = int(1.6 * SR); ir = np.random.default_rng(9).standard_normal((n, 2)) * np.exp(-np.arange(n) / SR / tau)[:, None]; ir = sosfiltfilt(butter(2, [160, 3200], "band", fs=SR, output="sos"), ir, axis=0)
+    w = np.stack([fftconvolve(e[:, k], ir[:, k])[:len(e)] for k in (0, 1)], 1); m = (t > a) & (t < c); return w * niveau * np.sqrt((e[m] ** 2).mean() / (w[m] ** 2).mean())
+
 def musique_privee(bavard=False):
     x = b.decode(PRIVE, extra=("-vn",)).reshape(-1, 2); r = np.zeros((N, 2))
     for (src, at), t0, t1, niveau, vol in VERSIONS[VERSION]:
         d = attaque(x, src) - at; i, j = round(t0 * SR), round(t1 * SR); k = round((t0 + d) * SR); z = x[max(0, k):k + j - i].copy(); z = np.r_[np.zeros((j - i - len(z), 2)), z] if k < 0 else z; t = t0 + np.arange(len(z)) / SR
         z *= 10 ** (niveau / 20) / np.sqrt((z[-int(6 * SR):] ** 2).mean())
-        if vol: z *= np.interp(t, *zip(*vol))[:, None]
+        if vol:
+            v = np.interp(t, *zip(*vol))[:, None]
+            if t1 > 20: salle = resonance(z * (1 - v) * np.clip((21.0 - t) / .08, 0, 1)[:, None], t, 20.75, 21.0) * np.clip((t1 - .05 - t) / .8, 0, 1)[:, None]; z = z * v + salle
+            else: z *= v
         w = int(.02 * SR); z[:w] *= (np.sin(np.linspace(0, np.pi / 2, w)) ** 2)[:, None]
-        if t1 < 20: q = queue(z); w = int(.03 * SR); z[-w:] *= (np.cos(np.linspace(0, np.pi / 2, w)) ** 2)[:, None]; r[j:j + len(q)] += q[:N - j]
+        if t1 < 17: q = queue(z); w = int(.03 * SR); z[-w:] *= (np.cos(np.linspace(0, np.pi / 2, w)) ** 2)[:, None]; r[j:j + len(q)] += q[:N - j]
         r[i:i + len(z)] += z
         if bavard: print(f"{VERSION} : morceau {t0 + d:7.2f} a {t1 + d:7.2f} -> video {t0:5.2f} a {t1:5.2f} sans coupe ; attaque {src} tombe a {at}")
     return r

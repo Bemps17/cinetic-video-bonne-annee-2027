@@ -13,7 +13,7 @@ K, KB, YB, HB = .0045, 1.2 / 989, -9.5, 1.2                      # echelle du ca
 AX = [float(F[f"an{i}_x"]) for i in range(4)]; TOP = 3.24
 HIDE = np.array([0, 60., -40.])
 
-T_FIN, T_KO, T_SEPT, T_TOP, DUREE = 14.75, 15.75, 16.52, 17.35, 20.0          # fin 2028 : la boule arrive, renverse le BF, chasse le 7, le cameleon retombe dessus
+T_FIN, T_KO, T_SEPT, T_TOP, DUREE = 14.75, 15.75, 16.52, 17.35, 22.0          # fin 2028 : la boule arrive, renverse le BF, chasse le 7, le cameleon retombe dessus
 RB, KT = 1.50, .0021                                             # rayon de la boule, echelle du cameleon perche dessus
 
 def sm(t, a, b): x = min(1, max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x)
@@ -162,7 +162,7 @@ def cham(t, P, D, R, hw):
 
 def lid(t):
     b = lambda a, h: sm(t, a, a + .07) * (1 - sm(t, a + h, a + h + .09))
-    return max(b(8.18, .02), b(T_GULP, .14), b(T_LAND, .12), b(11.6, .03), b(T_WINK, .36), b(T_TOP, .16), b(18.75, .34))
+    return max(b(8.18, .02), b(T_GULP, .14), b(T_LAND, .12), b(11.6, .03), b(T_WINK, .36), b(T_TOP, .16), b(18.75, .34), b(20.62, .05))
 
 def gaze(t):
     return tuple(lerpk(t, [(a, v[i]) for a, v in ((8.1, (.9, -.1)), (8.3, (.8, .75)), (9.40, (.8, .75)), (9.55, (0, 0)), (9.70, (0, 0)), (9.8, (.5, .9)), (10.5, (.5, .9)), (10.8, (0, -1)), (12.3, (.3, -1)), (12.8, (0, 0)), (14.80, (0, 0)), (15.0, (-1, -.1)), (T_KO, (-1, .1)), (17.3, (-.6, 1)), (17.75, (-.6, 1)), (18.1, (0, 0)))]) for i in (0, 1))
@@ -279,6 +279,8 @@ _hit = (ball(170), rng.uniform(1.5, 9, 170)); _pop = (ball(260) * [1, 1, 1], rng
 _fw = [(ball(230), rng.uniform(.82, 1.06, 230)) for _ in BURSTS]
 B2 = [(16.15, -4.6, 14, 12.5, E, 1.), (16.75, 5.4, 13, 13, WH, 1.1), (17.40, -2.6, 12, 12.5, AM, 1.2), (17.95, 4.6, 13, 12, E, 1.25), (18.35, -5.4, 12, 11.5, WH, 1.15), (18.75, .6, 15, 14, RD, 1.15), (19.15, -3.4, 11, 12, AM, 1.2), (19.45, 4.9, 12, 12.5, E, 1.2)]
 _fw += [(ball(230), rng.uniform(.82, 1.06, 230)) for _ in B2]; BURSTS = BURSTS + B2
+B3 = [(19.95, -1.4, 15, 14.2, WH, 1.25), (20.30, 5.2, 13, 12, RD, 1.15), (20.62, -5.2, 13, 13, E, 1.25), (20.98, 2.2, 15, 13.9, AM, 1.3), (21.30, -2.6, 12, 12, WH, 1.1)]      # bouquet final
+_r3 = np.random.default_rng(2028); _v3 = _r3.standard_normal((len(B3), 230, 3)); _fw += [(v / np.linalg.norm(v, axis=1, keepdims=True), _r3.uniform(.82, 1.06, 230)) for v in _v3]; BURSTS = BURSTS + B3
 _ko = (ball(220), rng.uniform(1.2, 7, 220)); _s7 = (ball(260), rng.uniform(1.5, 8.5, 260)); _tp = (ball(150), rng.uniform(1, 5, 150))
 
 def sparks(t):
@@ -322,10 +324,11 @@ def shift(t):
     """Decentrement vertical : garde le BF au-dessus de la legende de TikTok."""
     return lerpk(t, [(1.6, 0), (2.7, -.045), (8.0, -.045), (8.4, 0), (9.2, 0), (9.7, -.07), (12.85, -.085), (13.95, -.02), (T_FIN, -.02), (15.5, -.07), (17.2, -.07), (18.2, -.05)])
 
-_C2 = PchipInterpolator([14.9, 15.55, 16.1, 16.9, 17.6, DUREE], [[-.6, -18.6, 2.6, .1, -4, 2.3, 28], [-.9, -18.4, 2.7, .1, -3.5, 2.4, 28], [-.5, -18.3, 3.3, .2, -2.5, 2.7, 28], [.6, -18.0, 4.2, .1, -.9, 3.2, 28], [.9, -17.9, 4.4, .05, -.8, 3.5, 27.5], [-.5, -17.2, 4.3, .05, -.8, 3.55, 27.5]])
+_C2 = PchipInterpolator([14.9, 15.55, 16.1, 16.9, 17.6, 20.0], [[-.6, -18.6, 2.6, .1, -4, 2.3, 28], [-.9, -18.4, 2.7, .1, -3.5, 2.4, 28], [-.5, -18.3, 3.3, .2, -2.5, 2.7, 28], [.6, -18.0, 4.2, .1, -.9, 3.2, 28], [.9, -17.9, 4.4, .05, -.8, 3.5, 27.5], [-.5, -17.2, 4.3, .05, -.8, 3.55, 27.5]])
+_TAU = np.array([.22, 1.2, .6, .6, .6, .6, .6])      # apres 20 s : la camera freine sur le cote et avance encore un peu
 def camera(t):
     c = _C(min(15, max(0, t)))
-    if t > T_FIN: c = c + (_C2(np.clip(t, 14.9, DUREE)) - c) * sm(t, T_FIN, 15.45)
+    if t > T_FIN: c = c + (_C2(np.clip(t, 14.9, 20)) + (_C2(20, 1) * _TAU * (1 - np.exp(-(t - 20) / _TAU)) + np.array([0, .30, 0, 0, 0, 0, 0]) * sm(t, 20, 23) if t > 20 else 0) - c) * sm(t, T_FIN, 15.45)
     p, a, lens = c[:3].copy(), c[3:6].copy(), c[6]
     k = .10 * math.exp(-9 * (t - T_HIT)) * (t >= T_HIT) + .16 * math.exp(-7 * (t - T_POP)) * (t >= T_POP) + .07 * math.exp(-8 * (t - T_LAND)) * (t >= T_LAND) + .13 * math.exp(-7 * (t - T_KO)) * (t >= T_KO) + .13 * math.exp(-7 * (t - T_SEPT)) * (t >= T_SEPT) + .05 * math.exp(-8 * (t - T_TOP)) * (t >= T_TOP)
     p += [.03 * math.sin(1.3 * t), 0, .025 * math.sin(1.7 * t + 1)]; a += k * np.array([math.sin(83 * t), 0, math.sin(97 * t + 1)])      # camera a l'epaule + secousses
