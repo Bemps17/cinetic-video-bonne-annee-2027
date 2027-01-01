@@ -13,6 +13,7 @@ Conçue avec le skill [Cinetic Studio](https://github.com/Leonxlnx/cinetic) (lic
 - `bande_son.py` : le code du son
 - `docs/storyboard.png` : les 12 images clés
 - `cameleon.py` : l'animation du caméléon (langue, saut, clin d'œil)
+- `3d/` : la version 3D néon en préparation (Blender), storyboard dans `docs/storyboard-3d.png`
 - `assets/` : le caméléon et le BF, en images séparées
 - `audio/` : la musique utilisée (« Fanfare for Space »), l'alternative, leurs extraits et les bruitages (`sfx/`)
 - `CREDITS.md` : crédits à recopier lors de la publication
