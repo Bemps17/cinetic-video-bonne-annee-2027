@@ -186,7 +186,7 @@ def draw(c, t):
     s = small(0); q = s.getCanvas(); q.clear(0)   # halo : lumieres floutees a 1/4 de taille
     q.save(); q.scale(.25, .25); lights(q, t)
     glow = .45 + .35 * math.exp(-max(0, t - 8.3) * 3) * (t > 8.3)
-    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, GOLD); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3), 1, GOLD)
+    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, GOLD); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3) * (1 - sm(t, 8.0, 8.12) + sm(t, 8.36, 8.5)), 1, GOLD)
     q.restore()
     lights(c, t)
     for sig, a in ((9, .75), (30, .6)):
@@ -244,3 +244,8 @@ if __name__ == "__main__":
     if cmd == "storyboard": storyboard(ROOT / "docs/storyboard.png")
     elif cmd == "still": sk.Image.fromarray(np.ascontiguousarray(np.dstack([image(float(sys.argv[2])), np.full((H, W), 255, np.uint8)])), colorType=sk.kRGBA_8888_ColorType).save(str(ROOT / "out/still.png"), sk.kPNG)
     elif cmd == "render": render(ROOT / "out/video.mp4")
+    elif cmd == "final":                          # image + son -> MP4 a publier
+        import bande_son; bande_son.build(ROOT / "out/son.wav")
+        render(ROOT / "out/video.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ROOT / "out/video.mp4", "-i", ROOT / "out/son.wav", "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "256k", "-t", str(DUR), "-movflags", "+faststart", ROOT / "bonne-annee-2027.mp4"], check=True)
