@@ -68,7 +68,7 @@ def glb(s, col):
 
 def png(s, col):
     """Chaque element seul, fond transparent."""
-    S = s.S; S.render.film_transparent = True; S.render.image_settings.file_format = "OPEN_EXR"; S.render.image_settings.color_mode = "RGBA"; S.render.use_motion_blur = False; s.cam.data.dof.use_dof = False; S.cycles.samples = 24; s.cam.animation_data_clear(); s.cam.data.type = "ORTHO"; s.cam.rotation_euler = (np.pi / 2, 0, 0)
+    S = s.S; S.render.film_transparent = True; S.render.image_settings.file_format = "OPEN_EXR"; S.render.image_settings.color_mode = "RGBA"; S.render.use_motion_blur = False; s.cam.data.dof.use_dof = False; S.cycles.samples = 24; s.cam.animation_data_clear(); s.cam.data.type = "ORTHO"; s.cam.data.shift_y = 0; s.cam.rotation_euler = (np.pi / 2, 0, 0)
     for o in S.objects: o.hide_render = o.type == "MESH"
     for l, e in ((s.key, 230), (s.rim, 800), (s.rim2, 420), (s.fill, 60), (s.sweep, 0)): l.data.energy = e
     for name, test in (("cameleon", lambda n: n.startswith("Cameleon") and "langue" not in n), ("logo-bf", lambda n: n == "Logo BF"), ("2026", lambda n: n.startswith("2026")), ("2027", lambda n: n.startswith("2027") or (n.startswith("2026") and not n.endswith("4"))), ("bonne-annee", lambda n: n.startswith("Bonne")), ("merci", lambda n: n.startswith("Merci"))):
