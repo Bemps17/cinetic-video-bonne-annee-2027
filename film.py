@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / ".agents/skills/cinetic-studio/scripts"))
 from lettering import shape            # outils de lettrage de Cinetic
 from kinetic import roll
 import fx
+import cameleon as cam
 
 W, H, FPS, DUR = 1080, 1920, 60, 15.0
 FONT = str(ROOT / "fonts/InterDisplay-Medium.otf")
@@ -37,9 +38,6 @@ def text(s, size, y, tracking=0.0, tnum=False):
 
 MERCI, BONNE = text("Merci", 210, 800, -.015), text("Bonne année", 158, 800, -.015)
 Y26, Y27 = text("2026", 330, 1110, -.02, True), text("2027", 330, 1110, -.02, True)
-LOGO = sk.Image.open(str(ROOT / "assets/logo.png"))
-LH = 300; LW = LH * LOGO.width() / LOGO.height()
-LBOX = sk.Rect.MakeXYWH((W - LW) / 2, 1215, LW, LH)
 COUNT = {n: text(str(n), 210, 655, 0, True) for n in (3, 2, 1)}
 RING = (W / 2, 580, 175)
 FIXED, SIX, SEVEN = Y26.select("202"), Y26.select("6"), Y27.select("7")
@@ -49,25 +47,25 @@ def samples(ink, n, seed):
     c.drawPath(ink.path, sk.Paint(Color=0xFFFFFFFF, AntiAlias=True))
     return fx.ink_points(s.toarray()[..., 3].astype(np.float32) / 255, n, seed=seed)
 
-def logo_points(n, seed):
-    s = sk.Surface(W, H); c = s.getCanvas(); c.clear(0)
-    c.drawImageRect(LOGO, LBOX, sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear))
+def image_points(draw_it, n, seed):
+    s = sk.Surface(W, H); c = s.getCanvas(); c.clear(0); draw_it(c)
     return fx.ink_points(s.toarray()[..., 3].astype(np.float32) / 255, n, seed=seed)
 
 @lru_cache(1)
 def world():
     r = np.random.default_rng(2027)
     n1, n2 = 900, 1100
-    w = {"merci": samples(MERCI, n1, 1), "year": samples(Y26, n2, 2), "bonne": samples(BONNE, 1100, 3), "logo": logo_points(700, 4)}
-    for k, n in (("merci", n1), ("year", n2), ("bonne", 1100), ("logo", 700)):
+    w = {"merci": samples(MERCI, n1, 1), "year": samples(Y26, n2, 2), "bonne": samples(BONNE, 1100, 3), "bf": image_points(lambda c: cam.bf(c, 1.04), 1100, 4),
+         "cam": image_points(lambda c: cam.body(c, 8.449), n1, 5)}
+    for k, n in (("merci", n1), ("year", n2), ("bonne", 1100), ("bf", 1100)):
         w[k + "0"] = np.c_[r.uniform(-60, W + 60, n), r.uniform(150, 1750, n)]
         w[k + "p"] = r.uniform(0, 2 * np.pi, n); w[k + "s"] = r.uniform(.7, 2.3, n)
         w[k + "r"] = r.uniform(0, 1, n)
     w["amb"] = np.c_[r.uniform(0, W, 620), r.uniform(0, H, 620), r.uniform(.7, 3.6, 620), r.uniform(0, 6.28, 620)]
-    # depart, x, y, puissance, couleur, graine ; la premiere fusee nait dans le 2027
-    shots = [(9.00, 540, 1000, 1150, 0), (9.65, 250, 430, 800, 2), (10.20, 840, 360, 850, 1),
-             (10.75, 540, 290, 950, 0), (11.30, 190, 1500, 620, 3), (11.60, 890, 1510, 640, 2),
-             (12.10, 300, 330, 850, 4), (12.45, 800, 440, 850, 3), (12.90, 540, 340, 1250, 0)]
+    # depart, x, y, puissance, couleur, graine ; la premiere gerbe part du coup de langue
+    shots = [(9.00, 850, 960, 900, 0), (9.62, 930, 330, 800, 2), (10.45, 300, 380, 850, 1),
+             (10.85, 720, 300, 950, 0), (11.25, 170, 1500, 620, 3), (11.55, 905, 1510, 640, 2),
+             (11.95, 290, 320, 850, 4), (12.25, 800, 420, 850, 3)]
     w["shots"] = []
     for i, (t0, x, y, v, c) in enumerate(shots):
         q = np.random.default_rng(100 + i); n = 230 if v > 900 else 160
@@ -104,10 +102,13 @@ def lights(c, t):
     y = (A[:, 1] + t * (9 + 7 * A[:, 2])) % H
     x = A[:, 0] + np.sin(t * .5 + A[:, 3]) * 18
     dots(c, np.c_[x, y], A[:, 2], (.42 + .34 * np.sin(t * 2 + A[:, 3])) * (1 - .45 * sm(t, 4.6, 5.4)), GLOW)
-    if t < 2.9:                                   # 0-3 s : la poussiere ecrit Merci 2026
-        for k, a in (("merci", .15), ("year", .5)):
+    if t < 1.3:                                   # 0-1 s : la poussiere dessine le BF
+        p, u = gather(w, "bf", t, -.45, .5)
+        dots(c, p, w["bfs"], .8 * (1 - sm(t, .85, 1.25)) * (.55 + .45 * u), GLOW)
+    if t < 3.6:                                   # puis ecrit Merci 2026
+        for k, a in (("merci", .95), ("year", 1.2)):
             p, u = gather(w, k, t, a, a + 1.05)
-            dots(c, p, w[k + "s"], .8 * (1 - sm(t, 2.1, 2.8)) * (.55 + .45 * u), GLOW)
+            dots(c, p, w[k + "s"], .8 * (1 - sm(t, 2.9, 3.5)) * (.35 + .65 * u), GLOW)
     if 4.45 < t < 8.5:                            # Merci redevient poussiere puis cadran
         n = len(w["merci"]); ang = np.arange(n) / n * 2 * np.pi - np.pi / 2
         order = np.argsort(w["merci"][:, 0]); src = w["merci"][order]
@@ -117,22 +118,14 @@ def lights(c, t):
         pos = src + (ring - src) * p
         left = 1 - ((t - 5) % 1) if 5 <= t < 8 else (1. if t < 5 else 0.)
         on = np.where(np.arange(n) / n <= left, .85, .10)
-        if t >= 7.85:                             # le cadran tombe dans le chiffre 6
-            f = sm(t, 7.85, 8.15); cx, cy = SIX.anchor()
-            pos = pos + (np.array([cx, cy]) - pos) * f; on = .8 * (1 - sm(t, 8.05, 8.3)) * np.ones(n)
+        if t >= 7.85:                             # le cadran devient le cameleon
+            f = sm(t, 7.85 + w["mercir"] * .1, 8.2 + w["mercir"] * .1)[:, None]
+            pos = pos + (w["cam"] - pos) * f; on = .8 * (1 - sm(t, 8.25, 8.5)) * np.ones(n)
         dots(c, pos, w["mercis"], on * sm(t, 4.45, 4.65), GLOW)
-    if 8.4 < t < 9.0:                             # aspiration avant l'explosion
-        r = (1 - sm(t, 8.4, 9.0)) * 900 * (.35 + .65 * w["yearr"]) + 20
-        a = w["yearp"] + t * 1.5
-        dots(c, np.c_[540 + np.cos(a) * r, 1000 + np.sin(a) * r], w["years"], .7 * sm(t, 8.4, 8.7), GLOW)
-    if 9.1 < t < 10.9:                            # la poussiere ecrit Bonne annee
-        u = sm(t, 9.1 + w["bonner"] * .25, 9.75 + w["bonner"] * .25)[:, None]
+    if 9.85 < t < 11.6:                           # la poussiere ecrit Bonne annee
+        u = sm(t, 9.85 + w["bonner"] * .25, 10.5 + w["bonner"] * .25)[:, None]
         pos = np.array([540, 1000]) + (w["bonne"] - [540, 1000]) * u
-        dots(c, pos, w["bonnes"], .8 * (1 - sm(t, 10.2, 10.8)), GLOW)
-    if 10.3 < t < 12.0:                           # puis l'image finale
-        u = sm(t, 10.3 + w["logor"] * .25, 11.1 + w["logor"] * .25)[:, None]
-        pos = np.array([540, 1000]) + (w["logo"] - [540, 1000]) * u
-        dots(c, pos, w["logos"], .85 * sm(u[:, 0], .25, .6) * (1 - sm(t, 11.4, 11.9)), GLOW)
+        dots(c, pos, w["bonnes"], .8 * sm(u[:, 0], .2, .5) * (1 - sm(t, 10.95, 11.5)), GLOW)
     for t0, x, y, v, color, life, ph in w["shots"]:
         if t0 > 9.1 and t0 - .6 < t < t0:         # fusee montante
             for j in range(14):
@@ -170,22 +163,36 @@ def ink(c, item, a, reveal=1.0, color=WHITE):
             [col(color, a).toColor(), col(color, 0).toColor()]))
     c.drawPath(item.path, p)
 
+TARGET = (SIX.ink[0] + 34, SIX.anchor()[1] - 42)
+
+def stuck(t):                                     # la langue reste collee au 6 pendant qu'il vibre
+    b = cam.ring(t, cam.T_HIT, 7, 11) if t < cam.T_PULL else 0
+    return TARGET[0] + 15 * b, TARGET[1] + 6 * b          # la ou la langue touche le 6
+
 def words(c, t):
-    ink(c, MERCI, 1 - sm(t, 4.45, 4.75), sm(t, .95, 2.15))
-    if t < 2.5: ink(c, Y26, 1, sm(t, 1.3, 2.5), ORANGE)
-    else:                                         # 202 ne bouge plus jamais
-        ink(c, FIXED, 1, 1, ORANGE)
-        roll(c, SIX, SEVEN, float(sm(t, 8.06, 8.42)), sk.Paint(Color4f=col(ORANGE), AntiAlias=True),
-             next_paint=sk.Paint(Color4f=col(tuple(a + (b - a) * float(sm(t, 9.0, 9.7)) for a, b in zip(WHITE, ORANGE))), AntiAlias=True))
+    cam.bf(c, t)
+    ink(c, MERCI, 1 - sm(t, 4.45, 4.75), sm(t, 1.75, 2.85))
+    ink(c, FIXED, 1, sm(t, 2.0, 2.9), ORANGE)
+    if t < cam.T_PULL:                            # le 6 encaisse le choc, puis part avec la langue
+        b = cam.ring(t, cam.T_HIT, 7, 11); x, y = SIX.anchor()
+        c.save(); c.translate(x + 15 * b, y + 6 * b); c.rotate(5 * b); c.scale(1 - .12 * b, 1 + .10 * b); c.translate(-x, -y)
+        ink(c, SIX, 1, sm(t, 2.5, 3.1), ORANGE); c.restore()
+    else:
+        cool = float(sm(t, 9.45, 10.15)); k = .4 + .6 * cam.spring(t, cam.T_PULL + .02, 4.2, .34); x, y = SEVEN.anchor()
+        c.save(); c.translate(x, y); c.scale(k, k); c.translate(-x, -y)
+        ink(c, SEVEN, sm(t, cam.T_PULL + .01, cam.T_PULL + .07), 1, tuple(a + (b - a) * cool for a, b in zip(WHITE, ORANGE))); c.restore()
     for n, t0 in ((3, 5), (2, 6), (1, 7)):
         if t0 <= t < t0 + 1:
             u = t - t0; s = 1 + .16 * math.exp(-u * 11); item = COUNT[n]; x, y = item.anchor()
             c.save(); c.translate(W / 2, RING[1]); c.scale(s, s); c.translate(-x, -y)
-            ink(c, item, 1 - sm(u, .88, 1.0)); c.restore()
-    ink(c, BONNE, 1, sm(t, 9.45, 10.35))
-    if t > 11.1:                                  # la poussiere laisse place a l'image
-        c.drawImageRect(LOGO, LBOX, sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear),
-                        sk.Paint(Alphaf=float(sm(t, 11.15, 11.75)), AntiAlias=True))
+            ink(c, item, 1 - sm(u, .84, .94)); c.restore()
+    ink(c, BONNE, 1, sm(t, 10.25, 11.05))
+    if cam.T_PULL <= t < cam.T_GULP:              # le 6, colle a la ventouse, file vers la bouche
+        x, y = SIX.anchor(); X, Y = cam.tip(t, TARGET); u = (t - cam.T_PULL) / (cam.T_GULP - cam.T_PULL); k = 1 - .9 * u ** 1.1
+        c.save(); c.translate(X, Y); c.rotate(-34 * math.sin(math.pi * min(1, u * 1.15)) ); c.scale(k * (1 + .18 * u), k * (1 - .12 * u)); c.translate(-TARGET[0], -TARGET[1])
+        ink(c, SIX, 1, 1, ORANGE); c.restore()
+    cam.tongue(c, t, stuck(t))
+    cam.body(c, t)
 
 @lru_cache(4)
 def small(s): return sk.Surface(W // 4, H // 4)
@@ -199,35 +206,46 @@ def draw(c, t):
             sk.Point(540, 800), 1300, [col((.42, .17, .04), min(.5, flash * .42)).toColor(), 0])))
     s = small(0); q = s.getCanvas(); q.clear(0)   # halo : lumieres floutees a 1/4 de taille
     q.save(); q.scale(.25, .25); lights(q, t)
-    glow = .45 + .35 * math.exp(-max(0, t - 8.3) * 3) * (t > 8.3)
-    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, ORANGE); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3) * (1 - sm(t, 8.0, 8.12) + sm(t, 8.36, 8.5)), 1, ORANGE)
+    glow = .45 + .35 * math.exp(-max(0, t - 9) * 3) * (t > 9)
+    glow *= 1 - sm(t, 12.85, 13.3)
+    if t > 2.6: ink(q, FIXED, glow * sm(t, 2.6, 3.4), 1, ORANGE); ink(q, SEVEN if t > 9.05 else SIX, glow * sm(t, 2.6, 3.4) * (1 - sm(t, 8.95, 9.05) + sm(t, 9.2, 9.5)), 1, ORANGE)
     q.restore()
     lights(c, t)
     for sig, a in ((9, .75), (30, .6)):
         p = sk.Paint(BlendMode=sk.BlendMode.kPlus, Alphaf=a, ImageFilter=sk.ImageFilters.Blur(sig, sig))
         c.drawImageRect(s.makeImageSnapshot(), sk.Rect.MakeWH(W, H), sk.SamplingOptions(sk.FilterMode.kLinear), p)
     if t > 9:                                     # zone calme sous le texte
-        a = .62 * float(sm(t, 9.3, 10.1))
+        a = .62 * float(sm(t, 9.9, 10.6))
         c.drawRect(sk.Rect.MakeLTRB(0, 540, W, 1600), sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
             [sk.Point(0, 540), sk.Point(0, 1600)], [0x00050303, col((.018, .013, .010), a).toColor(),
              col((.018, .013, .010), a).toColor(), 0x00050303], [0, .22, .8, 1])))
-    words(c, t)
+    c.save(); cam.camera(c, t); words(c, t); c.restore()
 
-def image(t):
-    s = sk.Surface(W, H); draw(s.getCanvas(), t); return s.toarray(colorType=sk.kRGBA_8888_ColorType)[..., :3]
+def shot(t, z):
+    s = sk.Surface(W // z, H // z); c = s.getCanvas(); c.scale(1 / z, 1 / z); draw(c, t)
+    return s.toarray(colorType=sk.kRGBA_8888_ColorType)[..., :3]
 
-BOARD = [(.6, "0,6 s", "La poussière orange", "se rassemble"), (3.0, "3,0 s", "« Merci 2026 »", "net et immobile"),
-         (4.8, "4,8 s", "« Merci » redevient", "poussière"), (5.3, "5,3 s", "3… le cadran", "se vide"),
-         (7.4, "7,4 s", "1… « 202 »", "ne bouge jamais"), (8.22, "8,2 s", "Le 6 bascule", "et devient 7"),
-         (9.25, "9,2 s", "2027 explose :", "premier feu"), (10.5, "10,5 s", "« Bonne année »", "se dessine"),
-         (12.35, "12,3 s", "Feux d'artifice,", "image finale"), (14.6, "14,6 s", "Fin calme,", "tout est lisible")]
+FAST = [(cam.T_SHOT - .02, cam.T_HIT + .03, 9), (cam.T_PULL, cam.T_GULP + .03, 5), (cam.T_JUMP + .1, cam.T_LAND + .06, 5)]
+
+def image(t, z=1, blur=True):
+    n = next((n for a, b, n in FAST if a <= t <= b), 1) if blur else 1
+    if n == 1: return shot(t, z)
+    ts = t + (np.arange(n) + .5) / n / FPS / 2 - 1 / FPS / 4
+    return (sum(shot(float(u), z).astype(np.uint16) for u in ts) / n + .5).astype(np.uint8)
+
+BOARD = [(.95, "0,9 s", "La poussière dessine", "le BF"), (3.6, "3,6 s", "« Merci 2026 »", "s'écrit au-dessus"),
+         (5.3, "5,3 s", "Compte à rebours", "3, 2, 1"), (8.34, "8,3 s", "Le cadran devient", "le caméléon"),
+         (8.9, "8,9 s", "Il ouvre la bouche,", "la langue pointe"), (9.03, "9,0 s", "Tir en 4 images :", "elle colle au 6"),
+         (9.28, "9,3 s", "Il avale le 6 :", "le 7 est dessous"), (10.12, "10,1 s", "Il saute et se", "laisse tomber"),
+         (11.9, "11,9 s", "Posé sur le BF,", "feux d'artifice"), (13.5, "13,5 s", "Zoom sur", "sa tête"),
+         (14.1, "14,1 s", "Il regarde", "la caméra"), (14.4, "14,4 s", "Clin d'œil,", "fin à 15 s")]
 
 def storyboard(out):
     w, h, g, cap = 400, 711, 32, 150
-    S = sk.Surface(g + 5 * (w + g), g + 2 * (h + cap)); c = S.getCanvas(); c.clear(0xFF1A1816)
+    S = sk.Surface(g + 6 * (w + g), g + 2 * (h + cap)); c = S.getCanvas(); c.clear(0xFF1A1816)
     face = sk.Typeface.MakeFromFile(FONT)
     for i, (t, tc, a, b) in enumerate(BOARD):
-        x, y = g + i % 5 * (w + g), g + i // 5 * (h + cap)
+        x, y = g + i % 6 * (w + g), g + i // 6 * (h + cap)
         arr = np.ascontiguousarray(np.dstack([image(t), np.full((H, W), 255, np.uint8)]))
         c.drawImageRect(sk.Image.fromarray(arr, colorType=sk.kRGBA_8888_ColorType), sk.Rect.MakeXYWH(x, y, w, h),
                         sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear))
@@ -258,8 +276,8 @@ if __name__ == "__main__":
     if cmd == "storyboard": storyboard(ROOT / "docs/storyboard.png")
     elif cmd == "still": sk.Image.fromarray(np.ascontiguousarray(np.dstack([image(float(sys.argv[2])), np.full((H, W), 255, np.uint8)])), colorType=sk.kRGBA_8888_ColorType).save(str(ROOT / "out/still.png"), sk.kPNG)
     elif cmd == "render": render(ROOT / "out/video.mp4")
-    elif cmd == "final":                          # image + son -> MP4 a publier
+    elif cmd in ("final", "son"):                 # final : image + son ; son : refait le son sans recalculer l'image
         import bande_son; bande_son.build(ROOT / "out/son.wav")
-        render(ROOT / "out/video.mp4")
+        if cmd == "final": render(ROOT / "out/video.mp4")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ROOT / "out/video.mp4", "-i", ROOT / "out/son.wav", "-c:v", "copy",
             "-c:a", "aac", "-b:a", "256k", "-t", str(DUR), "-movflags", "+faststart", ROOT / "bonne-annee-2027.mp4"], check=True)

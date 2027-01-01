@@ -9,7 +9,32 @@
 Modifications : extrait de 15 s (à partir de 30,93 s), fondus, niveau ajusté, bruitages ajoutés.
 Source : https://incompetech.com/music/royalty-free/
 
-- Bruitages (tics, feux d'artifice) : synthétisés par `bande_son.py`, sans enregistrement tiers.
+- Tics du compte à rebours : synthétisés par `bande_son.py`.
 - Police : Inter Display Medium, SIL Open Font License (`fonts/LICENSE-Inter.txt`).
 - Non utilisé dans la vidéo : "The Curtain Rises" Kevin MacLeod (incompetech.com), CC BY 4.0
   http://creativecommons.org/licenses/by/4.0/ (proposé comme alternative dans `audio/`).
+
+## Bruitages
+
+Tous sous CC0 1.0 (domaine public, crédit facultatif) : https://creativecommons.org/publicdomain/zero/1.0/
+Versions d'écoute de Freesound, recadrées, filtrées et mixées.
+
+| Son | Auteur | Source |
+|---|---|---|
+| Sparkle Burst | Qvantor | https://freesound.org/s/880771/ |
+| Clean fast Swoosh.aiff | Danjocross | https://freesound.org/s/507466/ |
+| Shine Chime | Qvantor | https://freesound.org/s/879797/ |
+| Pop in sfx | Sadiquecat | https://freesound.org/s/824189/ |
+| pop 1.wav | Negraovictor | https://freesound.org/s/394357/ |
+| Fast Sword Swing Sound | qubodup | https://freesound.org/s/60004/ |
+| Mud Splat | Breviceps | https://freesound.org/s/445109/ |
+| Cartoon - Slurp! | Breviceps | https://freesound.org/s/445974/ |
+| gulpCartoony.mp3 | gary_in_wv | https://freesound.org/s/449868/ |
+| Bounce | Jofae | https://freesound.org/s/383240/ |
+| Cartoon Fall | plasterbrain | https://freesound.org/s/395443/ |
+| Bag Drop Soft Surface 1 | BenjaminNelan | https://freesound.org/s/584442/ |
+| Deep Whoosh #5 | Kinoton | https://freesound.org/s/558827/ |
+| Cartoon Wink Ting | Qvantor | https://freesound.org/s/882268/ |
+| NYE Single Boom.wav | LOVEBURD | https://freesound.org/s/376660/ |
+| fireworkblast.wav | nfrae | https://freesound.org/s/167242/ |
+| single firework.wav | johnnyguitar01 | https://freesound.org/s/422079/ |
