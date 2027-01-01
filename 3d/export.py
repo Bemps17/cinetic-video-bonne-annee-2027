@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import numpy as np, bpy
 import anim as an, rendu as R
 OUT = an.ROOT / "out/drive"; OUT.mkdir(parents=True, exist_ok=True)
-NOMS = {"an": "2026 - chiffre {}", "sept": "2027 - chiffre 7", "merci": "Merci - lettre {}", "bonne": "Bonne annee - lettre {}", "compte": "Compte a rebours - {}", "bf": "Logo BF", "corps": "Cameleon - corps", "raie": "Cameleon - raie {}", "machoire": "Cameleon - machoire", "gorge": "Cameleon - gorge", "patte": "Cameleon - patte {}", "pied": "Cameleon - pied {}", "oeil": "Cameleon - oeil {}", "langue": "Cameleon - langue", "globe": "Cameleon - globe de l'oeil"}
+NOMS = {"an": "2026 - chiffre {}", "sept": "2027 - chiffre 7", "merci": "Merci - lettre {}", "bonne": "Bonne annee - lettre {}", "compte": "Compte a rebours - {}", "revoit": "On se revoit en - lettre {}", "boule": "Boule 8", "bf": "Logo BF", "corps": "Cameleon - corps", "raie": "Cameleon - raie {}", "machoire": "Cameleon - machoire", "gorge": "Cameleon - gorge", "patte": "Cameleon - patte {}", "pied": "Cameleon - pied {}", "oeil": "Cameleon - oeil {}", "langue": "Cameleon - langue", "globe": "Cameleon - globe de l'oeil"}
 def nom(k): b = k.rstrip("0123456789"); n = k[len(b):]; return NOMS[b].format(3 - int(n) if b == "compte" else int(n or 0) + 1)
 CAMEL = ("corps", "raie", "machoire", "gorge", "patte", "pied", "oeil", "langue", "globe"); groupe = lambda k: nom(k).split(" - ")[0]
 
@@ -17,10 +17,10 @@ def models(t=11.6):
         g = groupe(k)
         if g not in col: col[g] = bpy.data.collections.new(g); s.S.collection.children.link(col[g])
         s.S.collection.objects.unlink(o); col[g].objects.link(o); o.name = o.data.name = nom(k)
-        if k in rest and k != "bf0":
-            v = rest[k].copy(); v += {"an": [0, 0, 0], "se": [an.AX[3], 0, 0], "me": [0, -.1, 3.95], "bo": [0, -.1, 3.72], "co": [0, 0, 4.35]}[k[:2]]; o.data.vertices.foreach_set("co", v.astype(np.float32).ravel()); o.data.update()
+        if k in rest and k != "bf0" and t < 15:
+            v = rest[k].copy(); v += {"an": [0, 0, 0], "se": [an.AX[3], 0, 0], "me": [0, -.1, 3.95], "re": [.45, -.1, 5.95], "bo": [0, -.1, 3.72], "co": [0, 0, 4.35]}[k[:2]]; o.data.vertices.foreach_set("co", v.astype(np.float32).ravel()); o.data.update()
         o.color = ({"Logo BF": .9}.get(g, 1.), 0, 0, 1)
-        o.hide_viewport = o.hide_render = k == "an3" or g in ("Merci", "Compte a rebours") or k == "langue"
+        o.hide_viewport = o.hide_render = (k in ("an3", "sept0") or g in ("Merci", "Bonne annee", "Compte a rebours")) if t > 15 else k == "an3" or g in ("Merci", "Compte a rebours", "On se revoit en", "Boule 8") or k == "langue"
         o.data.attributes.remove(o.data.attributes["velocity"])
     for o, n in ((s.key, "Lumiere principale"), (s.rim, "Contre-jour orange"), (s.rim2, "Contre-jour blanc"), (s.sweep, "Lumiere du BF"), (s.fill, "Lumiere douce"), (s.cam, "Camera"), (s.sp, "Etincelles et feux d'artifice")): o.name = n
     for o in s.pts: bpy.data.objects.remove(o)
@@ -55,23 +55,35 @@ def animated():
         s.S.frame_set(f); e = s.ob["corps"].evaluated_get(bpy.context.evaluated_depsgraph_get()).data; v = np.empty(len(e.vertices) * 3, np.float32); e.vertices.foreach_get("co", v); print("  image", f, "ecart max", float(np.abs(v.reshape(-1, 3) - G[f - a]["corps"]).max()))
     s.S.frame_set(208); save("cameleon-anime.blend")
 
-def glb(s, col):
+LISTE = (("Cameleon", "cameleon"), ("Logo BF", "logo-bf"), ("2026", "2026"), ("2027", "chiffre-7"), ("Bonne annee", "bonne-annee"), ("Merci", "merci"), ("Compte a rebours", "compte-a-rebours"))
+def boule_simple():
+    """Le GLB ne lit pas le melange de couleurs : on peint le 8 dans une vraie texture."""
+    m = bpy.data.materials["boule 8"]; L = m.node_tree.links; b = m.node_tree.nodes["Principled BSDF"]; im = bpy.data.images["huit"]; w, h = im.size; x = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(x); a = x.reshape(-1, 4)[:, :1]
+    lin = np.array([.0035, .0032, .0035]) * (1 - a) + np.array([.86, .80, .70]) * a; c = np.where(lin < .0031308, 12.92 * lin, 1.055 * lin ** (1 / 2.4) - .055); t = bpy.data.images.new("boule 8 couleur", w, h); t.pixels.foreach_set(np.c_[c, a * 0 + 1].astype(np.float32).ravel()); t.pack()
+    for l in list(L):
+        if l.to_node == b: L.remove(l)
+    n = m.node_tree.nodes.new("ShaderNodeTexImage"); n.image = t; L.new(n.outputs[0], b.inputs["Base Color"]); b.inputs["Emission Strength"].default_value = 0
+
+def glb(s, col, liste=LISTE):
     for m in bpy.data.materials:                                            # le GLB ne connait pas le reglage LED : lumiere simple
         b = m.node_tree.nodes.get("Principled BSDF") if m.node_tree else None
         if b and b.inputs["Emission Strength"].links: m.node_tree.links.remove(b.inputs["Emission Strength"].links[0]); b.inputs["Emission Strength"].default_value = 1.2
-    for g, name in (("Cameleon", "cameleon"), ("Logo BF", "logo-bf"), ("2026", "2026"), ("2027", "chiffre-7"), ("Bonne annee", "bonne-annee"), ("Merci", "merci"), ("Compte a rebours", "compte-a-rebours")):
+    for g, name in liste:
         bpy.ops.object.select_all(action="DESELECT")
         for o in col[g].objects: o.hide_viewport = False
         bpy.context.view_layer.update()
         for o in col[g].objects: o.select_set(o.name != "Cameleon - langue")
         bpy.ops.export_scene.gltf(filepath=str(OUT / f"{name}.glb"), use_selection=True, export_format="GLB", export_animations=False); print(name + ".glb", round((OUT / f"{name}.glb").stat().st_size / 1e6, 2), "Mo", flush=True)
 
-def png(s, col):
+IMAGES = (("cameleon", lambda n: n.startswith("Cameleon") and "langue" not in n), ("logo-bf", lambda n: n == "Logo BF"), ("2026", lambda n: n.startswith("2026")), ("2027", lambda n: n.startswith("2027") or (n.startswith("2026") and not n.endswith("4"))), ("bonne-annee", lambda n: n.startswith("Bonne")), ("merci", lambda n: n.startswith("Merci")))
+_2028 = lambda n: n == "Boule 8" or (n.startswith("2026") and not n.endswith("4"))
+BILLARD = (("boule-8", lambda n: n == "Boule 8"), ("on-se-revoit-en", lambda n: n.startswith("On se")), ("2028", _2028), ("2028-cameleon-texte", lambda n: _2028(n) or n.startswith("On se") or (n.startswith("Cameleon") and "langue" not in n)))
+def png(s, col, liste=IMAGES):
     """Chaque element seul, fond transparent."""
     S = s.S; S.render.film_transparent = True; S.render.image_settings.file_format = "OPEN_EXR"; S.render.image_settings.color_mode = "RGBA"; S.render.use_motion_blur = False; s.cam.data.dof.use_dof = False; S.cycles.samples = 24; s.cam.animation_data_clear(); s.cam.data.type = "ORTHO"; s.cam.data.shift_y = 0; s.cam.rotation_euler = (np.pi / 2, 0, 0)
     for o in S.objects: o.hide_render = o.type == "MESH"
     for l, e in ((s.key, 230), (s.rim, 800), (s.rim2, 420), (s.fill, 60), (s.sweep, 0)): l.data.energy = e
-    for name, test in (("cameleon", lambda n: n.startswith("Cameleon") and "langue" not in n), ("logo-bf", lambda n: n == "Logo BF"), ("2026", lambda n: n.startswith("2026")), ("2027", lambda n: n.startswith("2027") or (n.startswith("2026") and not n.endswith("4"))), ("bonne-annee", lambda n: n.startswith("Bonne")), ("merci", lambda n: n.startswith("Merci"))):
+    for name, test in liste:
         ob = [o for o in S.objects if o.type == "MESH" and test(o.name)]; P = np.array([[v.co[i] for i in range(3)] for o in ob for v in o.data.vertices]); lo, hi = P.min(0), P.max(0); w, h = (hi - lo)[[0, 2]] * 1.08
         for o in ob: o.hide_render = False
         k = 1200 / max(w, h); S.render.resolution_x, S.render.resolution_y = round(w * k), round(h * k); s.cam.data.ortho_scale = max(w, h); s.cam.location = ((lo[0] + hi[0]) / 2, lo[1] - 12, (lo[2] + hi[2]) / 2)
@@ -83,4 +95,8 @@ def png(s, col):
 
 if __name__ == "__main__":
     if sys.argv[1] == "anime": animated()
+    elif sys.argv[1].startswith("billard"):
+        OUT = an.ROOT / "out/billard"; OUT.mkdir(exist_ok=True); s, c = models(19.3)
+        if sys.argv[1] == "billard-png": png(s, c, BILLARD)
+        else: save("scene-2028.blend"); boule_simple(); glb(s, c, (("Boule 8", "boule-8"), ("On se revoit en", "on-se-revoit-en"), ("Cameleon", "cameleon-sur-la-boule")))
     else: s, c = models(); save("modeles-3d.blend"); glb(s, c) if sys.argv[1] == "glb" else png(s, c)
