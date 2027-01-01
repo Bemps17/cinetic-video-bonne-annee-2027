@@ -16,7 +16,7 @@ def video():
     manque = [f for f in range(N) if not (OUT / f"{f:04d}.png").exists()]
     if manque: sys.exit(f"Il manque {len(manque)} images, la premiere est la {manque[0]} : relancer « images ».")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", "24", "-i", OUT / "%04d.png", "-i", ROOT / "out/son-3d.wav",
-        "-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.35:5:5:0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high",
+        "-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.35:5:5:0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "22M", "-bufsize", "30M", "-profile:v", "high",
         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-t", "15", "-movflags", "+faststart", MP4], check=True)
     print(MP4, round(MP4.stat().st_size / 1e6, 1), "Mo")
 
