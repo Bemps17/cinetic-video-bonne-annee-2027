@@ -3,7 +3,7 @@
 ## Version 3D néon (la plus récente)
 15 s, 1080×1920, 24 i/s, Blender. Image calculée en 720×1280 puis agrandie.
 
-**[Voir ou télécharger la vidéo 3D](bonne-annee-2027-3d.mp4)** (bouton « Download raw file » sur GitHub)
+**[Voir ou télécharger la vidéo 3D](bonne-annee-2027-VF-3D.mp4)** (bouton « Download raw file » sur GitHub)
 
 ![Storyboard 3D](docs/storyboard-3d.png)
 
@@ -22,7 +22,7 @@ Conçue avec le skill [Cinetic Studio](https://github.com/Leonxlnx/cinetic) (lic
 - `bande_son.py` : le code du son
 - `docs/storyboard.png` : les 12 images clés
 - `cameleon.py` : l'animation du caméléon (langue, saut, clin d'œil)
-- `bonne-annee-2027-3d.mp4` : la vidéo 3D finale
+- `bonne-annee-2027-VF-3D.mp4` : la vidéo 3D finale
 - `3d/` : le code de la version 3D (`anim.py` animation, `rendu.py` image, `son.py` son, `controle.py` contrôles, `export.py` fichiers Blender)
 - `assets/` : le caméléon et le BF, en images séparées
 - `audio/` : la musique utilisée (« Fanfare for Space »), l'alternative, leurs extraits et les bruitages (`sfx/`)
