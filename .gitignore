@@ -5,3 +5,6 @@ __pycache__/
 .env.*
 # fichiers intermédiaires du rendu
 out/
+
+# Musique et videos privees (entre amis) : jamais sur GitHub
+prive/
