@@ -3,7 +3,7 @@ import sys, subprocess
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, sosfiltfilt
+from scipy.signal import butter, sosfiltfilt, fftconvolve
 ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(Path(__file__).parent)]
 import bande_son as b, anim as an
 b.DUR = an.DUREE; b.N = int(b.DUR * b.SR); b.T = np.arange(b.N) / b.SR; SR, N, T = b.SR, b.N, b.T
@@ -41,7 +41,6 @@ def musique():
 
 # morceaux pour la version « copains » : fichier, reprise placee au coup de langue, gros accord final place quand « On se revoit en 2028 » s'allume (reperes dans le morceau, s)
 PISTES = {"hot-swing": ("Hot Swing", 17.80, 45.45), "boogie-party": ("Boogie Party", 21.50, 259.52), "rocket-power": ("Rocket Power", 129.56, 147.02)}
-RUBBER = "rubberband" in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
 PISTE, REPRISE, FINAL, COUPE = None, an.T_HIT + .01, 17.95, (K + .005, S7 + .005)
 
 def attaque(x, at):
@@ -55,23 +54,30 @@ def musique_fete():
     w = int(.012 * SR); r[i - w:i] *= np.linspace(1, 0, w)[:, None]; r[j:j + w // 3] *= np.linspace(0, 1, w // 3)[:, None]; v = r[int(2 * SR):int(15 * SR)]; return r * .30 / np.sqrt((v ** 2).mean())
 
 # version privee entre amis : morceau fourni par l'utilisateur, range dans prive/ (jamais publie)
-# passage : repere dans le morceau (attaque), instant vise dans la video, duree, avance gardee avant l'attaque, vitesse, niveau vise (dB)
-PRIVE = ROOT / "prive/Thunderstruck.mp3"
-PASSAGES = [("riff et choeur", 29.72, 5.0, 0.0, 5.0, 1, -19), ("cri 3", 29.72, 5.0, 1.0, 0, .9006, -15), ("cri 2", 40.50, 6.0, 1.0, 0, .9006, -14), ("cri 1", 51.32, 7.0, .97, 0, .9006, -13),
-            ("THUNDERSTRUCK, le groupe redemarre", 162.86, 9.01, 6.745, 1.06, 1, -11), ("retour : le 7 est chasse", 54.93, S7 + .005, 1.42, 0, .951, -11), ("accord : on se revoit", 280.60, 17.95, .87, 0, 1, -10), ("coup final : clin d'oeil", 289.82, 18.82, 1.15, 0, 1, -10)]
+# Longs passages continus a la vitesse d'origine, jamais colles l'un a l'autre : entre deux, un blanc avec les bruitages seuls.
+# passage : (attaque dans le morceau, instant vise dans la video), debut et fin dans la video, niveau (dB), points de volume (instant, 0 a 1)
+PRIVE, VERSION = ROOT / "prive/Thunderstruck.mp3", None
+OUVRE, STOP, SLAM = [(0, 0), (1.0, .18), (3.0, .55), (6.0, .85), (8.0, 1)], K + .012, 162.86
+VERSIONS = {
+    "prive-1": [((29.74, 9.01), 0, STOP, -15.5, OUVRE), ((SLAM, 17.95), 17.44, 20, -10.5, [(18.7, 1), (19.95, 0)])],                                             # la montee, puis THUNDERSTRUCK sur 2028
+    "prive-2": [((SLAM, 9.01), 0, STOP, -11.5, [(0, 0), (1.0, .10), (3.0, .32), (6.0, .6), (8.0, .85), (8.5, 1)]), ((280.555, 17.95), 17.93, 20, -10, [(18.5, 1), (19.95, 0)])],  # une seule prise, puis l'accord de fin
+    "prive-3": [((0.895, 2.95), 2.90, 8.03, -16, [(2.9, .12), (4.0, .3), (5.5, .6), (7.6, 1)]), ((SLAM, 9.01), 8.49, STOP, -11, []), ((280.555, 17.95), 17.93, 20, -10, [(18.5, 1), (19.95, 0)])]}  # des blancs partout
 
-def etire(x, v):
-    """Change la vitesse sans changer la note."""
-    if v == 1: return x
-    p = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-af", f"rubberband=tempo={v}:transients=crisp" if RUBBER else f"atempo={v}", "-f", "f32le", "-"], input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
-    return np.frombuffer(p.stdout, np.float32).astype(float).reshape(-1, 2)
+def queue(z, sec=1.1):
+    """La salle resonne apres l'arret : la musique s'eteint naturellement au lieu d'etre coupee."""
+    n = int(sec * SR); g = np.random.default_rng(8); ir = g.standard_normal((n, 2)) * np.exp(-np.arange(n) / SR / .20)[:, None]; ir = sosfiltfilt(butter(2, [180, 3800], "band", fs=SR, output="sos"), ir, axis=0)
+    e = z[-int(.40 * SR):] * np.linspace(0, 1, int(.40 * SR))[:, None] ** 2; w = np.stack([fftconvolve(e[:, c], ir[:, c]) for c in (0, 1)], 1)[len(e):]; return w * np.sqrt((z[-int(.2 * SR):] ** 2).mean() / (w[:int(.1 * SR)] ** 2).mean()) * .35
 
 def musique_privee(bavard=False):
-    x = b.decode(PRIVE, extra=("-vn",)).reshape(-1, 2); r = np.zeros((N, 2)); w = int(.006 * SR)
-    for nom, src, at, dur, avant, v, niveau in PASSAGES:
-        t = attaque(x, src); z = etire(x[max(0, round((t - avant) * SR)) - (0 if avant else w):round((t + dur * v) * SR) + w], v); lead = avant if avant else w / SR / v
-        i = round((at - lead) * SR); z = z[max(0, -i):]; i = max(i, 0); z = z[:N - i].copy(); z *= 10 ** (niveau / 20) / np.sqrt((z ** 2).mean()); z[:w] *= np.linspace(0, 1, w)[:, None]; z[-w:] *= np.linspace(1, 0, w)[:, None]; r[i:i + len(z)] += z
-        if bavard: print(f"{nom:38s} morceau {t:7.3f} -> video {at:6.3f}, de {i / SR:6.3f} a {(i + len(z)) / SR:6.3f}, pic {abs(z).max():.2f}")
+    x = b.decode(PRIVE, extra=("-vn",)).reshape(-1, 2); r = np.zeros((N, 2))
+    for (src, at), t0, t1, niveau, vol in VERSIONS[VERSION]:
+        d = attaque(x, src) - at; i, j = round(t0 * SR), round(t1 * SR); k = round((t0 + d) * SR); z = x[max(0, k):k + j - i].copy(); z = np.r_[np.zeros((j - i - len(z), 2)), z] if k < 0 else z; t = t0 + np.arange(len(z)) / SR
+        z *= 10 ** (niveau / 20) / np.sqrt((z[-int(6 * SR):] ** 2).mean())
+        if vol: z *= np.interp(t, *zip(*vol))[:, None]
+        w = int(.02 * SR); z[:w] *= (np.sin(np.linspace(0, np.pi / 2, w)) ** 2)[:, None]
+        if t1 < 20: q = queue(z); w = int(.03 * SR); z[-w:] *= (np.cos(np.linspace(0, np.pi / 2, w)) ** 2)[:, None]; r[j:j + len(q)] += q[:N - j]
+        r[i:i + len(z)] += z
+        if bavard: print(f"{VERSION} : morceau {t0 + d:7.2f} a {t1 + d:7.2f} -> video {t0:5.2f} a {t1:5.2f} sans coupe ; attaque {src} tombe a {at}")
     return r
 
 def riser(a=8.56, z=8.975):
@@ -81,16 +87,16 @@ def riser(a=8.56, z=8.975):
     return (x * .7 + lo * (1 - u) + hi * u * 1.4) * u ** 2.2 * np.clip((1 - u) * n / (.012 * SR), 0, 1)
 
 def stems():
-    music = musique_privee() if PISTE == "prive" else musique_fete() if PISTE else musique()
+    music = musique_privee() if VERSION else musique_fete() if PISTE else musique()
     lp = sosfiltfilt(butter(2, 650, "low", fs=SR, output="sos"), music, axis=0); k = np.interp(T, [8.50, 8.60, 8.97, 8.985], [0, 1, 1, 0])[:, None]       # ralenti : la musique passe sous l'eau, puis explose
-    if PISTE != "prive": music = music * (1 - k) + lp * k * .85
+    if not VERSION: music = music * (1 - k) + lp * k * .85
     duck = np.interp(T, [0, .25, 8.50, 8.60, 8.97, 8.985, 9.12, 9.17, 9.60, 9.85, 10.40, 10.44, 10.62, 10.85, 12.9, 13.9, 14.15, 14.6, 15.2, 15.73, 15.755, 16.0, 16.3, 16.5, 16.53, 16.8, 17.1, 17.33, 17.36, 17.65, 19.5, 20], [0, 1, 1, .8, .55, 1, 1, .45, .45, .9, .9, .55, .6, 1, 1, .7, .38, .38, .72, .72, .45, .5, .8, .8, .5, .55, .95, .95, .6, 1, 1, 0]); 
-    if PISTE == "prive": duck = np.interp(T, [0, .05, 9.12, 9.17, 9.60, 9.85, 12.9, 14.0, 14.15, 14.6, 15.2, 20], [0, 1, 1, .72, .72, 1, 1, .85, .5, .5, 1, 1])
+    if VERSION: duck = np.interp(T, [0, 9.05, 9.30, 9.70, 10.1, 13.7, 14.15, 14.5, 15.1, 20], [1, 1, .8, .8, 1, 1, .62, .62, 1, 1])      # creux doux sous la langue et le clin d'oeil
     music *= duck[:, None]
     fx = np.zeros((N, 2)); [b.put(fx, b.tick(880), 0, at, .09, 540) for at in (5, 6, 7)]
     for _, name, mark, at, g, px, v, keep, _i in CUES:
         x = b.sfx(name, v); e = min(len(x), int((mark / v + keep) * SR)); x = x[:e].copy(); f = min(e, int(.06 * SR)); x[-f:] *= np.linspace(1, 0, f); b.put(fx, x, mark / v, at, g, px)
-    b.put(fx, riser(), 0, 8.56, 1.0, 560); b.put(fx, riser(15.30, 15.73), 0, 15.30, .55, 400); roulement(fx)
+    b.put(fx, riser(), 0, 8.56, .45 if VERSION else 1.0, 560); b.put(fx, riser(15.30, 15.73), 0, 15.30, .55, 400); roulement(fx)
     hum = sum(a * np.sin(2 * np.pi * f * T) for f, a in ((100, .5), (200, .8), (300, .5), (600, .2))) * np.interp(T, [.5, .8, 1.6, 2.2, 8.52, 8.62, 8.96, 8.98, 13.6, 14.1, 14.7, 14.98], [0, .025, .025, 0, 0, .05, .05, 0, 0, .03, .03, 0]); fx += hum[:, None]      # ronronnement du neon
     for i, (t0, x, *_r, s) in enumerate(an.BURSTS): name, mark = b.BOOMS[i % 3]; b.put(fx, b.sfx(name), mark, t0 + .01, .17 * s * (1 if t0 > 10.5 else .55), 540 + 70 * x)
     return music, fx * np.clip((b.DUR - T) / .1, 0, 1)[:, None]
@@ -105,6 +111,6 @@ def check():
     print("impacts : ecart median", round(float(np.median(D)), 2), "image, pire", round(max(D), 2))
 
 if __name__ == "__main__":
-    A = sys.argv[1:]; PISTE = next((a for a in A if a in PISTES or a == "prive"), None)
+    A = sys.argv[1:]; PISTE = next((a for a in A if a in PISTES), None); VERSION = next((a for a in A if a in VERSIONS), None)
     if "controle" in A: check()
-    else: b.stems = stems; b.build(ROOT / f"out/son-3d{'-' + PISTE if PISTE else ''}.wav")
+    else: b.stems = stems; b.build(ROOT / f"out/son-3d{'-' + (VERSION or PISTE) if VERSION or PISTE else ''}.wav")
