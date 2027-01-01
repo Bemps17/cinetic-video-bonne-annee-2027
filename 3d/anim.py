@@ -14,7 +14,7 @@ AX = [float(F[f"an{i}_x"]) for i in range(4)]; TOP = 3.24
 HIDE = np.array([0, 60., -40.])
 
 T_FIN, T_KO, T_SEPT, T_TOP, DUREE = 14.75, 15.75, 16.52, 17.35, 22.0          # fin 2028 : la boule arrive, renverse le BF, chasse le 7, le cameleon retombe dessus
-RB, KT = 1.50, .0021                                             # rayon de la boule, echelle du cameleon perche dessus
+RB, KT, XB = 1.80, .0021, 4.32                                             # rayon de la boule, echelle du cameleon perche dessus
 
 def sm(t, a, b): x = min(1, max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x)
 def sma(x, a, b): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
@@ -224,15 +224,15 @@ def logo(t):
     v = rubber(v, bf_s(t) - .35 * math.sin(PI * u) * (t < 1.02), .10 * wob(t, 1.02, 2.2, 3.5) + .10 * wob(t, T_LAND, 2.5, 4.5), 3.2 * (1 - u) + .25 * wob(t, 1.02, 2, 3.5), .05 * wob(t, T_LAND, 3.2, 5), h=HB)
     x = t - T_KO
     if x > 0:                                                                              # renverse : il bascule, glisse, puis tombe sur le dos
-        v = rubber(v, 0, .55 * wob(t, T_KO, 3.2, 7), 0, 0, h=HB); a = 1.5708 * (1 - math.exp(-7 * x) * math.cos(7.5 * x)); b = -1.5708 * sm(x, .34, .66) + .16 * wob(t, T_KO + .66, 4.5, 7); w = 2.3 * (1 - math.exp(-3.2 * x))
+        v = rubber(v, 0, .55 * wob(t, T_KO, 3.2, 7), 0, 0, h=HB); a = 1.5708 * (1 - math.exp(-7 * x) * math.cos(7.5 * x)); b = -1.5708 * sm(x, .34, .66) + .16 * wob(t, T_KO + .66, 4.5, 7); w = 2.3 * (1 - math.exp(-7.6 * x))
         v = v - [0, 0, .6]; v = np.c_[v[:, 0] * math.cos(a) + v[:, 2] * math.sin(a), v[:, 1], -v[:, 0] * math.sin(a) + v[:, 2] * math.cos(a)]
         v = np.c_[v[:, 0], v[:, 1] * math.cos(b) - v[:, 2] * math.sin(b), v[:, 1] * math.sin(b) + v[:, 2] * math.cos(b)]; h = 1.1 * max(0, math.sin(PI * min(1, x / .36))) + .22 * max(0, math.sin(PI * min(1, max(0, (x - .66) / .2))))
         g = -1.5708 * sm(x, .30, .85) - .10 * sm(x, .3, .9); v = np.c_[v[:, 0] * math.cos(-g) - v[:, 1] * math.sin(-g), v[:, 0] * math.sin(-g) + v[:, 1] * math.cos(-g), v[:, 2] - v[:, 2].min() + h]
-        return v + [w, YB + .9 * sm(x, 0, .9), .0]
+        return v + [w, YB - .55 * sm(x, .02, .22) + 1.25 * sm(x, .2, .95), .0]
     return v + [0, YB, -1.45 * (1 - u)]
 
 # ---------- boule numero 8 ----------
-_P = PchipInterpolator([0, .8, 1.5, 2.2, 2.9, 3.5, 4], [[-10.5, YB - .2], [-2.15, YB - .1], [.75, -7.7], [2.6, -5.0], [3.6, -2.35], [3.88, -.7], [AX[3], -.25]])
+_P = PchipInterpolator([0, .8, 1.5, 2.2, 2.9, 3.5, 4], [[-11.0, YB - .2], [-2.45, YB - .1], [.45, -7.6], [2.5, -5.0], [3.72, -2.45], [4.26, -.75], [XB, -.25]])
 _U = PchipInterpolator([15.10, T_KO, T_SEPT, 16.95, 17.25], [0, .8, 2.95, 3.93, 4]); _BT = np.arange(15.1, DUREE + .1, 1 / 480)
 def _path(t):
     q = _P(np.clip(_U(np.clip(t, 15.1, 17.25)), 0, 4)); x = np.asarray(t) - 16.95; y = np.where(x > 0, np.exp(-3.0 * np.maximum(x, 0)) * np.sin(2 * PI * 1.25 * np.maximum(x, 0)), 0)
@@ -240,7 +240,7 @@ def _path(t):
 def _rot(ax, a): x, y, z = ax; c, s = math.cos(a), math.sin(a); K_ = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]]); return np.eye(3) + s * K_ + (1 - c) * K_ @ K_
 def _roll():
     """Roule sans glisser : on remonte le temps depuis la pose finale, ou le 8 est droit face a la camera."""
-    p = _path(_BT); M_ = np.empty((len(_BT), 3, 3)); M_[-1] = _rot((0, 0, 1), -.13) @ _rot((1, 0, 0), .10)
+    p = _path(_BT); M_ = np.empty((len(_BT), 3, 3)); M_[-1] = _rot((0, 0, 1), -.20) @ _rot((1, 0, 0), -.02)
     for i in range(len(_BT) - 2, -1, -1):
         d = p[i + 1] - p[i]; n = np.hypot(*d); M_[i] = M_[i + 1] if n < 1e-9 else _rot((d[1] / n, -d[0] / n, 0), n / RB) @ M_[i + 1]
     return p, M_
@@ -257,11 +257,11 @@ def words(t, key, t0, step, z, out, size, t1=None):
         v = F[f"{key}{i}_v"].astype(float); a = t0 + step * i; g = spring(t, a, 2.6, 5.5); q = 0 if t1 is None else sm(t, t1 + .03 * i, t1 + .03 * i + .2)
         if t < a or q >= 1: out[f"{key}{i}"] = np.repeat(HIDE[None], len(v), 0); continue
         v = rubber(v, .5 * (1 - g) + .03 * math.sin(3 * t - .7 * i) - .5 * q + .12 * hit(t, T_LAND + .5, 3, 5) * (key == "bonne"), .25 * (1 - g) + .03 * math.sin(2.2 * t - .6 * i), 1.1 * (1 - g) + 2 * q, h=size)
-        v *= max(.02, min(1, 1.6 * (t - a) / .2)) * (1 - q); out[f"{key}{i}"] = v + [float(F[f"{key}{i}_x"]), -.1, z + .07 * math.sin(2.4 * t - .55 * i) + 2.2 * q * q]
+        v *= max(.02, min(1, 1.6 * (t - a) / .2)) * (1 - q); out[f"{key}{i}"] = v + [float(F[f"{key}{i}_x"]) + .45 * (key == "revoit"), -.1, z + .07 * math.sin(2.4 * t - .55 * i) + 2.2 * q * q]
 
 def geom(t):
     o = {f"an{i}": v for i, v in enumerate(digits(t))}; o["sept0"] = seven(t); o["bf0"] = logo(t)
-    words(t, "merci", 2.75, .08, 3.95, o, 1.4, 4.55); words(t, "bonne", 10.62, .055, 3.72, o, 1.1, T_FIN + .05); words(t, "revoit", 17.55, .05, 5.25, o, 1.05); o["boule"] = boule(t)
+    words(t, "merci", 2.75, .08, 3.95, o, 1.4, 4.55); words(t, "bonne", 10.62, .055, 3.72, o, 1.1, T_FIN + .05); words(t, "revoit", 17.55, .05, 5.95, o, 1.05); o["boule"] = boule(t)
     for i in range(3):
         v = F[f"compte{i}_v"].astype(float); a = 5 + i; x = t - a
         if not 0 <= x < 1: o[f"compte{i}"] = np.repeat(HIDE[None], len(v), 0); continue
@@ -300,7 +300,7 @@ def sparks(t):
     d, r = _bf; x = sm(t, 0, .95); sw = 3.5 * (1 - x); q = d * (r * (1 - x) ** .8 + .05)[:, None]; q = np.c_[q[:, 0] * math.cos(sw) - q[:, 1] * math.sin(sw), q[:, 0] * math.sin(sw) + q[:, 1] * math.cos(sw), np.abs(q[:, 2])] * [1.3, .6, 1]
     add(q + [0, YB, .15] if t < 1.1 else np.repeat(HIDE[None], 260, 0), -d * 1.2, .009 * (1 - sm(t, .8, 1.1)), E * 12)
     burst(*_hit, ANCH, T_HIT, 5, 6, .8, .020, AM, 20); burst(*_pop, np.array([AX[3], -.2, 1.5]), T_POP, 3.2, 7, 1.1, .024, E, 18)
-    if t > T_FIN: burst(*_ko, np.array([-.55, YB - .1, .8]), T_KO, 3.4, 7, 1.1, .016, E, 18); burst(*_s7, np.array([AX[3], -.2, 1.6]), T_SEPT, 3.0, 7, 1.2, .025, AM, 18); burst(*_tp, np.array([AX[3], -.3, 2 * RB + .05]), T_TOP, 3.6, 6, .9, .018, E, 16)
+    if t > T_FIN: burst(*_ko, np.array([-.55, YB - .1, .8]), T_KO, 3.4, 7, 1.1, .016, E, 18); burst(*_s7, np.array([AX[3], -.2, 1.6]), T_SEPT, 3.0, 7, 1.2, .025, AM, 18); burst(*_tp, np.array([XB, -.3, 2 * RB + .05]), T_TOP, 3.6, 6, .9, .018, E, 16)
     else: add(np.repeat(HIDE[None], 630, 0), np.zeros(3), 0, E)
     a, r, z, w = _du; x = t - T_LAND
     if 0 <= x < 1.5: e = 1 - math.exp(-3.4 * x); add(np.c_[r * e * np.cos(a), YB + r * e * np.sin(a), .03 + z * e * math.exp(-1.2 * x)], np.c_[np.cos(a), np.sin(a), 0 * a] * (r * 3.4 * math.exp(-3.4 * x))[:, None], w * (1 - x / 1.5), E * 9 * (1 - x / 1.5) * sm(x, .02, .22))
@@ -324,7 +324,7 @@ def shift(t):
     """Decentrement vertical : garde le BF au-dessus de la legende de TikTok."""
     return lerpk(t, [(1.6, 0), (2.7, -.045), (8.0, -.045), (8.4, 0), (9.2, 0), (9.7, -.07), (12.85, -.085), (13.95, -.02), (T_FIN, -.02), (15.5, -.07), (17.2, -.07), (18.2, -.05)])
 
-_C2 = PchipInterpolator([14.9, 15.55, 16.1, 16.9, 17.6, 20.0], [[-.6, -18.6, 2.6, .1, -4, 2.3, 28], [-.9, -18.4, 2.7, .1, -3.5, 2.4, 28], [-.5, -18.3, 3.3, .2, -2.5, 2.7, 28], [.6, -18.0, 4.2, .1, -.9, 3.2, 28], [.9, -17.9, 4.4, .05, -.8, 3.5, 27.5], [-.5, -17.2, 4.3, .05, -.8, 3.55, 27.5]])
+_C2 = PchipInterpolator([14.9, 15.55, 16.1, 16.9, 17.6, 20.0], [[-.6, -18.6, 2.6, .1, -4, 2.3, 28], [-.9, -18.4, 2.7, .1, -3.5, 2.4, 28], [-.4, -18.4, 3.3, .3, -2.5, 2.8, 28], [.9, -18.3, 4.2, .42, -.9, 3.4, 27.6], [1.3, -18.3, 4.4, .55, -.8, 3.75, 27.2], [.55, -17.7, 4.3, .55, -.8, 3.8, 27.2]])
 _TAU = np.array([.22, 1.2, .6, .6, .6, .6, .6])      # apres 20 s : la camera freine sur le cote et avance encore un peu
 def camera(t):
     c = _C(min(15, max(0, t)))

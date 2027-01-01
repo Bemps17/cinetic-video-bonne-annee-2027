@@ -93,7 +93,7 @@ class Scene:
         s.cam = D.objects.new("cam", D.cameras.new("cam")); S.collection.objects.link(s.cam); S.camera = s.cam; s.cam.data.dof.use_dof = True; s.cam.data.dof.aperture_blades = 7; s.cam.data.clip_end = 200
         s.key = s.area((-7, -9, 10), 5, (1, .86, .74)); s.rim = s.area((6, 8, 8), 6, (1, .36, .09), False); s.rim2 = s.area((-7, 7, 5), 4, (1, .88, .80), False); s.sweep = s.area((0, -9, 3), .9, (1, .9, .82)); s.fill = s.area((1, -19, 5), 6, (1, .7, .5), False)
         col = D.collections.new("boule seule"); S.collection.children.link(col); col.objects.link(s.ob["boule"]); s.studio = []                          # softbox de studio : ne touchent que la boule
-        for size, c in (((.9, 5.2), (1, .93, .85)), ((.55, 4.6), (1, .42, .10)), ((3.4, .5), (1, .95, .9))):
+        for size, c in (((.9, 5.2), (1, .93, .85)), ((.55, 4.6), (1, .42, .10)), ((3.4, .5), (1, .95, .9)), ((7.5, 1.1), (1, .62, .34))):
             o = s.area((0, 0, 0), size[0], c); o.data.shape = "RECTANGLE"; o.data.size_y = size[1]; o.light_linking.receiver_collection = col; s.studio.append(o)
         s.pts = []
         for i in range(5): l = D.lights.new("f", "POINT"); l.shadow_soft_size = .5; o = D.objects.new("f", l); o.visible_glossy = False; S.collection.objects.link(o); s.pts.append(o)
@@ -113,7 +113,7 @@ class Scene:
         s.aim(s.key, (-6, -12 if end < .5 else -13, 9), act, 230 * on * (1 - .88 * end)); s.aim(s.rim, (6, 8 - 9 * end, 8), act, 800 * on * (1 - .8 * end) + 120); s.aim(s.rim2, (-7, 7 - 8 * end, 5.5), act, 420 * on * (1 - .8 * end) + 60); s.aim(s.fill, (1, -19, 5), act, 60 * on * (1 - .9 * end))
         u = an.sm(t, .15, 1.6); s.aim(s.sweep, (-3.2 + 6.4 * u - 2.6 * end, an.YB - 1.9, 2.6), (-1.1 + 2.2 * u, an.YB, .7 + 1.1 * end), 90 * an.sm(t, .1, .5) * (1 - .7 * on) + 60 * end)
         b, _ = an.ball_at(t); vis = t > 15.1
-        for o, d, e in zip(s.studio, ((-3.6, -3.4, 2.6), (3.9, -1.6, 1.6), (.3, -1.2, 5.2)), (150, 190, 120)): s.aim(o, tuple(b + d), tuple(b), e * vis); o.hide_render = not vis
+        for o, d, e in zip(s.studio, ((-3.6, -3.4, 2.6), (3.9, -1.6, 1.6), (.3, -1.2, 5.2), (0, 4.6, 3.4)), (150, 190, 120, 420)): s.aim(o, tuple(b + np.array(d) * an.RB / 1.5), tuple(b), e * (an.RB / 1.5) ** 2 * vis); o.hide_render = not vis
         for o, (p, e, c) in zip(s.pts, an.flashes(t)): o.location = p; o.data.energy = float(e) * (1 - .85 * end); o.data.color = c
         s.cam.animation_data_clear()
         for g in (f - 1, f + 1, f):
