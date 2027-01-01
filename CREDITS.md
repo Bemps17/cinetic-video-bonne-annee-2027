@@ -44,5 +44,9 @@ Versions d'écoute de Freesound, recadrées, filtrées et mixées.
 | Bass Impact - Ki_01.mp3 (version 3D) | Kievinay | https://freesound.org/s/512389/ |
 | Suction Cup (version 3D) | michorvath | https://freesound.org/s/386885/ |
 | Breaker-1.wav (version 3D) | Deathscyp | https://freesound.org/s/404049/ |
+| billiard ball clack (fin 2028) | Za-Games | https://freesound.org/s/539854/ |
+| pool_break.wav (fin 2028) | reg7783 | https://freesound.org/s/204187/ |
+| bowling_roll-nofadeout.ogg (fin 2028) | qubodup | https://freesound.org/s/125744/ |
 
 Version 3D : la montée avant l'impact et le ronronnement du néon sont fabriqués par `3d/son.py`.
+Fin 2028 : la musique est prolongée à 20 s, avec un raccord qui amène son accord final.

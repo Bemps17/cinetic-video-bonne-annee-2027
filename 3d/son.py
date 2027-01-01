@@ -6,7 +6,7 @@ from scipy.io import wavfile
 from scipy.signal import butter, sosfiltfilt
 ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(Path(__file__).parent)]
 import bande_son as b, anim as an
-SR, N, T = b.SR, b.N, b.T
+b.DUR = an.DUREE; b.N = int(b.DUR * b.SR); b.T = np.arange(b.N) / b.SR; SR, N, T = b.SR, b.N, b.T
 # geste, son, repere dans le son, instant du pic, niveau, x ecran, vitesse, duree max apres le pic ; impact=True : doit tomber a l'image pres
 CUES = [("le BF s'allume", "neon-881763", 0.0, .45, .30, 540, 1, 1.1, 0), ("le BF se pose", "thud-584442", .538, 1.05, .22, 540, 1, .5, 1)]
 CUES += [(f"chiffre {i+1} tombe", "thud-584442", .538, d + .33, .35, 250 + 190 * i, 1.0 + .09 * i, .4, 1) for i, d in enumerate(an.DROP)]
@@ -22,6 +22,23 @@ CUES += [("il arrive", "swoosh-507466", .291, 7.93, .20, 400, 1, .2, 0), ("il at
          ("il se pose", "thud-584442", .538, an.T_LAND + .015, .95, 600, 1, .5, 1), ("il se pose, basse", "basse-512389", .101, an.T_LAND + .02, .42, 560, 1.15, .7, 1), ("le BF se rallume", "neon-840285", .005, an.T_LAND + .05, .26, 560, .7, .5, 0),
          ("Bonne annee jaillit", "shimmer-879797", .202, 10.95, .24, 540, 1, 1, 0), ("zoom", "whoosh-558827", .802, 13.28, .66, 540, 1, .9, 0), ("le decor s'eteint", "clic-404049", .034, 13.05, .34, 540, .7, .3, 0), ("clin d'oeil", "wink-882268", .004, an.T_WINK + .06, .42, 560, 1, 1, 1)]
 
+K, S7, TP = an.T_KO, an.T_SEPT, an.T_TOP                                                          # la fin 2028
+CUES += [("le 2027 se rallume", "neon-840285", .005, 15.02, .28, 540, .9, .5, 0), ("il voit la boule", "pop-824189", .173, 15.08, .22, 560, 1.2, .3, 0), ("la camera recule", "whoosh-558827", .802, 15.20, .34, 540, 1, .5, 0),
+         ("BOULE clac", "clac-539854", .006, K + .01, .95, 480, 1, .25, 1), ("BOULE basse", "basse-512389", .101, K + .015, .62, 540, 1, .9, 1), ("il s'envole", "jump-383240", .215, K + .13, .55, 620, 1.1, .3, 0),
+         ("le BF gresille", "court-881277", .483, K + .22, .50, 640, 1.1, .3, 0), ("le BF rebondit", "thud-584442", .538, K + .37, .52, 700, 1.5, .2, 1), ("le BF tombe a plat", "thud-584442", .538, K + .67, .90, 740, 1.2, .3, 1),
+         ("le 7 est chasse", "casse-204187", .825, S7 + .01, .62, 850, 1, .9, 1), ("le 7 chasse, clac", "clac-539854", .006, S7 + .01, .70, 850, .9, .25, 1), ("le 7 s'envole", "swoosh-60004", .083, S7 + .09, .34, 900, .9, .3, 0),
+         ("il retombe", "fall-395443", 1.85, TP - .04, .24, 800, 2.6, .05, 0), ("il se pose sur la boule", "thud-584442", .538, TP + .015, .98, 850, 1.1, .5, 1), ("On se revoit", "shimmer-879797", .202, 17.95, .36, 540, 1, 1, 0), ("2e clin d'oeil", "wink-882268", .004, 18.82, .52, 850, 1, 1, 1)]
+
+def roulement(fx):
+    """La boule roule : le son suit sa vitesse et la place de la boule a l'ecran."""
+    x = b.sfx("roule-125744"); x = np.tile(x[int(.5 * SR):int(2.3 * SR)], 2); i0 = int(15.12 * SR); n = int(2.0 * SR); t = 15.12 + np.arange(n) / SR; q = np.linspace(15.12, 17.12, 400); p = an._path(q); v = np.hypot(*np.gradient(p, q, axis=0).T)
+    g = np.interp(t, q, v) / 16 * np.interp(t, [15.12, 15.3, 17.0, 17.12], [0, 1, 1, 0]); pan = np.interp(t, q, np.clip(.5 + p[:, 0] / 14, .15, .85)) * np.pi / 2; fx[i0:i0 + n] += (.55 * 1.41 * g * x[:n])[:, None] * np.c_[np.cos(pan), np.sin(pan)]
+
+def musique():
+    """Le morceau continue, puis un raccord invisible (3,63 s plus loin, meme mesure) amene son accord final sous « On se revoit en 2028 »."""
+    m = b.decode(b.MUSIC, extra=("-ss", str(b.START), "-t", str(b.DUR + 6))).reshape(-1, 2); i, d, h = int(16.90 * SR), int(3.63 * SR), int(.03 * SR); out = m[:N].copy(); z = m[i + d - h:][:N - i + h]
+    f = np.ones(len(z)); f[:2 * h] = np.linspace(0, 1, 2 * h); out[i - h:i - h + len(z)] = out[i - h:i - h + len(z)] * np.sqrt(1 - f)[:, None] + z * np.sqrt(f)[:, None]; r = np.zeros((N, 2)); r[:len(out)] = out; return r
+
 def riser(a=8.56, z=8.975):
     """Montee avant l'impact : les scintillements CC0 joues a l'envers + souffle qui s'ouvre ; silence d'un souffle juste avant le choc."""
     n = int((z - a) * SR); u = np.linspace(0, 1, n); x = b.sfx("shimmer-880771")[:n][::-1]; x = np.r_[np.zeros(n - len(x)), x]
@@ -29,14 +46,14 @@ def riser(a=8.56, z=8.975):
     return (x * .7 + lo * (1 - u) + hi * u * 1.4) * u ** 2.2 * np.clip((1 - u) * n / (.012 * SR), 0, 1)
 
 def stems():
-    m = b.decode(b.MUSIC, extra=("-ss", str(b.START), "-t", str(b.DUR))).reshape(-1, 2)[:N]; music = np.zeros((N, 2)); music[:len(m)] = m
+    music = musique()
     lp = sosfiltfilt(butter(2, 650, "low", fs=SR, output="sos"), music, axis=0); k = np.interp(T, [8.50, 8.60, 8.97, 8.985], [0, 1, 1, 0])[:, None]       # ralenti : la musique passe sous l'eau, puis explose
     music = music * (1 - k) + lp * k * .85
-    duck = np.interp(T, [0, .25, 8.50, 8.60, 8.97, 8.985, 9.12, 9.17, 9.60, 9.85, 10.40, 10.44, 10.62, 10.85, 12.9, 13.9, 14.15, 14.6, 14.97, 15], [0, 1, 1, .8, .55, 1, 1, .45, .45, .9, .9, .55, .6, 1, 1, .7, .38, .30, 0, 0]); music *= duck[:, None]
+    duck = np.interp(T, [0, .25, 8.50, 8.60, 8.97, 8.985, 9.12, 9.17, 9.60, 9.85, 10.40, 10.44, 10.62, 10.85, 12.9, 13.9, 14.15, 14.6, 15.2, 15.73, 15.755, 16.0, 16.3, 16.5, 16.53, 16.8, 17.1, 17.33, 17.36, 17.65, 19.5, 20], [0, 1, 1, .8, .55, 1, 1, .45, .45, .9, .9, .55, .6, 1, 1, .7, .38, .38, .72, .72, .45, .5, .8, .8, .5, .55, .95, .95, .6, 1, 1, 0]); music *= duck[:, None]
     fx = np.zeros((N, 2)); [b.put(fx, b.tick(880), 0, at, .09, 540) for at in (5, 6, 7)]
     for _, name, mark, at, g, px, v, keep, _i in CUES:
         x = b.sfx(name, v); e = min(len(x), int((mark / v + keep) * SR)); x = x[:e].copy(); f = min(e, int(.06 * SR)); x[-f:] *= np.linspace(1, 0, f); b.put(fx, x, mark / v, at, g, px)
-    b.put(fx, riser(), 0, 8.56, 1.0, 560)
+    b.put(fx, riser(), 0, 8.56, 1.0, 560); b.put(fx, riser(15.30, 15.73), 0, 15.30, .55, 400); roulement(fx)
     hum = sum(a * np.sin(2 * np.pi * f * T) for f, a in ((100, .5), (200, .8), (300, .5), (600, .2))) * np.interp(T, [.5, .8, 1.6, 2.2, 8.52, 8.62, 8.96, 8.98, 13.6, 14.1, 14.7, 14.98], [0, .025, .025, 0, 0, .05, .05, 0, 0, .03, .03, 0]); fx += hum[:, None]      # ronronnement du neon
     for i, (t0, x, *_r, s) in enumerate(an.BURSTS): name, mark = b.BOOMS[i % 3]; b.put(fx, b.sfx(name), mark, t0 + .01, .17 * s * (1 if t0 > 10.5 else .55), 540 + 70 * x)
     return music, fx * np.clip((b.DUR - T) / .1, 0, 1)[:, None]

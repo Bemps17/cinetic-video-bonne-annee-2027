@@ -38,6 +38,7 @@ if __name__ == "__main__":
         for i, (v, f, x, u) in enumerate(items): D[f"{key}{i}_u"] = u; D[f"{key}{i}_v"], D[f"{key}{i}_f"], D[f"{key}{i}_x"] = v, f, x
     add("an", word("2026", 4.4, .045, .36, .17)); add("sept", word("7", 4.4, .045, .36, .17))
     add("merci", word("Merci", 1.9, .032, .16, .08)); add("bonne", word("Bonne année", 1.42, .028, .13, .065))
+    add("revoit", word("On se revoit en", 1.34, .028, .13, .065))
     add("compte", [word(c, 2.9, .04, .24, .11)[0] for c in "321"])
     a = cv2.imread(str(R / "assets/bf.png"), -1)[..., 3]; H = 1.2; W = H * 1784 / 1350; m = int(.15 * Q)
     a = cv2.copyMakeBorder(cv2.resize(a, (int(W * Q), int(H * Q)), interpolation=cv2.INTER_AREA), m, m, m, m, cv2.BORDER_CONSTANT)

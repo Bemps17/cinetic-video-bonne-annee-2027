@@ -54,19 +54,33 @@ def shapes(t):
     for name, p, r in an.lines(t): g[name] = tube(p, r, name.startswith("oeil"))
     p, r = an.tongue(t); g["langue"] = tube(p, r, False); g["globe"] = an.dome(t); return g
 
+def ball_material():
+    """Resine polie d'une vraie boule de billard : noir profond, pastille ivoire, vernis brillant. Le 8 est projete depuis les deux poles."""
+    import skia as sk
+    q = 1024; su = sk.Surface(q, q); c = su.getCanvas(); c.clear(sk.ColorBLACK); w = sk.Paint(AntiAlias=True, Color=sk.ColorWHITE); c.drawCircle(q / 2, q / 2, q * .285, w)
+    f = sk.Font(sk.Typeface.MakeFromFile(str(an.ROOT / "fonts/InterDisplay-Medium.otf")), q * .47); p = f.getPath(f.textToGlyphs("8")[0]); b = p.getBounds(); k = sk.Paint(AntiAlias=True, Color=sk.ColorBLACK); c.translate(q / 2 - b.centerX(), q / 2 - b.centerY()); c.drawPath(p, k)
+    k.setStyle(sk.Paint.kStroke_Style); k.setStrokeWidth(q * .012); c.drawPath(p, k); a = su.toarray()[..., 0].astype(np.float32) / 255; im = D.images.new("huit", q, q, float_buffer=True); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(np.dstack([a, a, a, a * 0 + 1])[::-1].astype(np.float32).ravel()); im.pack()
+    m = material("boule 8", (.0035, .0032, .0035), .035, 0, 1); nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["IOR"].default_value = 1.62; b.inputs["Coat Roughness"].default_value = .012; N = lambda x: nt.nodes.new("ShaderNode" + x); L = nt.links.new
+    uv, tx, mx = N("UVMap"), N("TexImage"), N("Mix"); uv.uv_map = "huit"; tx.image = im; tx.extension = "CLIP"; tx.interpolation = "Cubic"; mx.data_type = "RGBA"; mx.inputs[6].default_value = (.0035, .0032, .0035, 1); mx.inputs[7].default_value = (.86, .80, .70, 1)
+    L(uv.outputs[0], tx.inputs[0]); L(tx.outputs[0], mx.inputs[0]); L(mx.outputs[2], b.inputs["Base Color"]); mu = N("Math"); mu.operation = "MULTIPLY"; mu.inputs[1].default_value = .42; L(tx.outputs[0], mu.inputs[0]); L(mu.outputs[0], b.inputs["Emission Strength"]); b.inputs["Emission Color"].default_value = (1, .90, .78, 1); m.cycles.emission_sampling = "NONE"; return m
+
 class Scene:
     def __init__(s, W, H, spp):
         bpy.ops.wm.read_factory_settings(use_empty=True); s.S = S = bpy.context.scene; C = S.cycles; R = S.render
         R.engine = "CYCLES"; C.samples = spp; C.use_adaptive_sampling = True; C.adaptive_threshold = .03; C.use_denoising = True; C.max_bounces = 4; C.glossy_bounces = 3; C.sample_clamp_indirect = 4; C.caustics_reflective = C.caustics_refractive = False
         R.resolution_x, R.resolution_y, R.fps, R.use_persistent_data, R.use_motion_blur, R.motion_blur_shutter = W, H, FPS, True, True, .5
-        S.view_settings.view_transform = "Standard"; R.image_settings.file_format = "OPEN_EXR"; S.frame_start, S.frame_end = 0, 400
+        S.view_settings.view_transform = "Standard"; R.image_settings.file_format = "OPEN_EXR"; S.frame_start, S.frame_end = 0, 600
         o = (.95, .171, .008); orange = led("orange", (.20, .030, .003), (1, .215, .014)); neon = led("cameleon", (.42, .070, .004), (1, .30, .03), True, .8); white = led("blanc", (.30, .28, .28), (1, .84, .74), False, .55); tong = led("langue", (.95, .80, .76), (1, .78, .68), True, .45); glass = material("verre", (.004, .003, .003), .04, 0, 1)
         s.ob = {}; fc = an.F
         for k, v in shapes(0).items():
-            if k + "_f" in fc.files: f = fc[k + "_f"]; m = white if k[:2] in ("bf", "me", "bo", "co") else orange
+            if k + "_f" in fc.files: f = fc[k + "_f"]; m = white if k[:2] in ("bf", "me", "bo", "co", "re") else orange
+            elif k == "boule":
+                q, n = an._bm, an._bn; i, j = np.meshgrid(np.arange(q - 1), np.arange(n), indexing="ij"); f = np.stack([i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j], -1).reshape(-1, 4); m = ball_material()
             elif k == "globe": n, q = 24, 10; i, j = np.meshgrid(np.arange(q - 1), np.arange(n), indexing="ij"); f = np.stack([i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n], -1).reshape(-1, 4); m = glass
             else: f = tube_faces(len(v) // M, k.startswith("oeil")); m = tong if k == "langue" else neon
             s.ob[k] = mesh(k, v, f, m); s.ob[k].data.attributes.new("velocity", "FLOAT_VECTOR", "POINT"); s.ob[k].data.attributes.new("neon", "FLOAT", "POINT"); s.ob[k].data.attributes["neon"].data.foreach_set("value", fc[k + "_u"] if k + "_u" in fc.files else np.ones(len(v), np.float32))
+        me = s.ob["boule"].data; uv = me.uv_layers.new(name="huit"); li = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", li); B = an.BALL / an.RB; side = np.where(B[:, 1] > 0, -1, 1)
+        uv.data.foreach_set("uv", np.c_[.5 + .5 * B[:, 0] * side, .5 + .5 * B[:, 2]][li].astype(np.float32).ravel())
         v, c = spark_mesh(0); m = D.materials.new("braise"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); e, a, out = (nt.nodes.new("ShaderNode" + x) for x in ("Emission", "Attribute", "OutputMaterial")); a.attribute_name = "col"; nt.links.new(a.outputs["Color"], e.inputs["Color"]); nt.links.new(e.outputs[0], out.inputs[0]); m.cycles.emission_sampling = "NONE"
         s.sp = mesh("etincelles", v, (OF[None] + 6 * np.arange(len(v) // 6)[:, None, None]).reshape(-1, 3), m, False); s.sp.data.attributes.new("col", "FLOAT_COLOR", "POINT"); s.sp.visible_diffuse = False
         floor = material("sol", (.007, .0055, .005), .1, 0, .7); nt = floor.node_tree; b = nt.nodes["Principled BSDF"]; n = nt.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = .55; n.inputs["Detail"].default_value = 5; r = nt.nodes.new("ShaderNodeMapRange"); r.inputs["From Min"].default_value = .35; r.inputs["From Max"].default_value = .7; r.inputs["To Min"].default_value = .05; r.inputs["To Max"].default_value = .30
@@ -78,6 +92,9 @@ class Scene:
         w = D.worlds.new("w"); S.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.0015, .001, .001, 1)
         s.cam = D.objects.new("cam", D.cameras.new("cam")); S.collection.objects.link(s.cam); S.camera = s.cam; s.cam.data.dof.use_dof = True; s.cam.data.dof.aperture_blades = 7; s.cam.data.clip_end = 200
         s.key = s.area((-7, -9, 10), 5, (1, .86, .74)); s.rim = s.area((6, 8, 8), 6, (1, .36, .09), False); s.rim2 = s.area((-7, 7, 5), 4, (1, .88, .80), False); s.sweep = s.area((0, -9, 3), .9, (1, .9, .82)); s.fill = s.area((1, -19, 5), 6, (1, .7, .5), False)
+        col = D.collections.new("boule seule"); S.collection.children.link(col); col.objects.link(s.ob["boule"]); s.studio = []                          # softbox de studio : ne touchent que la boule
+        for size, c in (((.9, 5.2), (1, .93, .85)), ((.55, 4.6), (1, .42, .10)), ((3.4, .5), (1, .95, .9))):
+            o = s.area((0, 0, 0), size[0], c); o.data.shape = "RECTANGLE"; o.data.size_y = size[1]; o.light_linking.receiver_collection = col; s.studio.append(o)
         s.pts = []
         for i in range(5): l = D.lights.new("f", "POINT"); l.shadow_soft_size = .5; o = D.objects.new("f", l); o.visible_glossy = False; S.collection.objects.link(o); s.pts.append(o)
     def area(s, loc, size, col, gl=True):
@@ -92,9 +109,11 @@ class Scene:
             s.ob[k].color = (an.level(k, t), 0, 0, 1)
         b = an.bump(t); s.ob["corps"].data.attributes["neon"].data.foreach_set("value", np.repeat(np.r_[np.ones(CAP), 1 + 4 * b, np.ones(CAP)], M).astype(np.float32))
         v, c = spark_mesh(t); me = s.sp.data; me.vertices.foreach_set("co", v.astype(np.float32).ravel()); me.attributes["col"].data.foreach_set("color", np.c_[np.maximum(c, 0), np.ones(len(c))].astype(np.float32).ravel()); me.update()
-        on = an.sm(t, 1.5, 2.4); act = np.array([0, an.YB, .8]) * (1 - on) + np.array([0, 0, 2.2]) * on; end = an.sm(t, 12.8, 13.8); act = act * (1 - end) + np.array([.66, an.YB, 1.8]) * end
+        on = an.sm(t, 1.5, 2.4); act = np.array([0, an.YB, .8]) * (1 - on) + np.array([0, 0, 2.2]) * on; end = an.proche(t); act = act * (1 - end) + np.array([.66, an.YB, 1.8]) * end
         s.aim(s.key, (-6, -12 if end < .5 else -13, 9), act, 230 * on * (1 - .88 * end)); s.aim(s.rim, (6, 8 - 9 * end, 8), act, 800 * on * (1 - .8 * end) + 120); s.aim(s.rim2, (-7, 7 - 8 * end, 5.5), act, 420 * on * (1 - .8 * end) + 60); s.aim(s.fill, (1, -19, 5), act, 60 * on * (1 - .9 * end))
         u = an.sm(t, .15, 1.6); s.aim(s.sweep, (-3.2 + 6.4 * u - 2.6 * end, an.YB - 1.9, 2.6), (-1.1 + 2.2 * u, an.YB, .7 + 1.1 * end), 90 * an.sm(t, .1, .5) * (1 - .7 * on) + 60 * end)
+        b, _ = an.ball_at(t); vis = t > 15.1
+        for o, d, e in zip(s.studio, ((-3.6, -3.4, 2.6), (3.9, -1.6, 1.6), (.3, -1.2, 5.2)), (150, 190, 120)): s.aim(o, tuple(b + d), tuple(b), e * vis); o.hide_render = not vis
         for o, (p, e, c) in zip(s.pts, an.flashes(t)): o.location = p; o.data.energy = float(e) * (1 - .85 * end); o.data.color = c
         s.cam.animation_data_clear()
         for g in (f - 1, f + 1, f):
