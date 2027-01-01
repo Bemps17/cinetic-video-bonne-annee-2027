@@ -20,8 +20,9 @@ import fx
 
 W, H, FPS, DUR = 1080, 1920, 60, 15.0
 FONT = str(ROOT / "fonts/InterDisplay-Medium.otf")
-GOLD, CREAM = (1.0, .76, .36), (1.0, .95, .84)
-PALETTE = [GOLD, (1, .90, .68), (.55, .76, 1), (1, .55, .50), GOLD]
+ORANGE, WHITE = (249/255, 115/255, 22/255), (1.0, .985, .97)   # orange #F97316
+GLOW = (1.0, .33, .035)     # orange plus rouge : additionne a lui-meme, il redonne #F97316 au lieu de jaunir
+PALETTE = [GLOW, (1, .93, .86), (1, .45, .09), (1, .16, .03), GLOW]   # orange, blanc, ambre, braise
 
 def sm(t, a, b):
     x = np.clip((t - a) / (b - a), 0, 1)
@@ -36,7 +37,9 @@ def text(s, size, y, tracking=0.0, tnum=False):
 
 MERCI, BONNE = text("Merci", 210, 800, -.015), text("Bonne année", 158, 800, -.015)
 Y26, Y27 = text("2026", 330, 1110, -.02, True), text("2027", 330, 1110, -.02, True)
-BEMPS = text("BEMPS", 84, 1300, .28)
+LOGO = sk.Image.open(str(ROOT / "assets/logo.png"))
+LH = 300; LW = LH * LOGO.width() / LOGO.height()
+LBOX = sk.Rect.MakeXYWH((W - LW) / 2, 1215, LW, LH)
 COUNT = {n: text(str(n), 210, 655, 0, True) for n in (3, 2, 1)}
 RING = (W / 2, 580, 175)
 FIXED, SIX, SEVEN = Y26.select("202"), Y26.select("6"), Y27.select("7")
@@ -46,12 +49,17 @@ def samples(ink, n, seed):
     c.drawPath(ink.path, sk.Paint(Color=0xFFFFFFFF, AntiAlias=True))
     return fx.ink_points(s.toarray()[..., 3].astype(np.float32) / 255, n, seed=seed)
 
+def logo_points(n, seed):
+    s = sk.Surface(W, H); c = s.getCanvas(); c.clear(0)
+    c.drawImageRect(LOGO, LBOX, sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear))
+    return fx.ink_points(s.toarray()[..., 3].astype(np.float32) / 255, n, seed=seed)
+
 @lru_cache(1)
 def world():
     r = np.random.default_rng(2027)
     n1, n2 = 900, 1100
-    w = {"merci": samples(MERCI, n1, 1), "year": samples(Y26, n2, 2), "bonne": samples(BONNE, 1100, 3)}
-    for k, n in (("merci", n1), ("year", n2), ("bonne", 1100)):
+    w = {"merci": samples(MERCI, n1, 1), "year": samples(Y26, n2, 2), "bonne": samples(BONNE, 1100, 3), "logo": logo_points(700, 4)}
+    for k, n in (("merci", n1), ("year", n2), ("bonne", 1100), ("logo", 700)):
         w[k + "0"] = np.c_[r.uniform(-60, W + 60, n), r.uniform(150, 1750, n)]
         w[k + "p"] = r.uniform(0, 2 * np.pi, n); w[k + "s"] = r.uniform(.7, 2.3, n)
         w[k + "r"] = r.uniform(0, 1, n)
@@ -95,11 +103,11 @@ def lights(c, t):
     A = w["amb"]
     y = (A[:, 1] + t * (9 + 7 * A[:, 2])) % H
     x = A[:, 0] + np.sin(t * .5 + A[:, 3]) * 18
-    dots(c, np.c_[x, y], A[:, 2], (.42 + .34 * np.sin(t * 2 + A[:, 3])) * (1 - .45 * sm(t, 4.6, 5.4)), GOLD)
+    dots(c, np.c_[x, y], A[:, 2], (.42 + .34 * np.sin(t * 2 + A[:, 3])) * (1 - .45 * sm(t, 4.6, 5.4)), GLOW)
     if t < 2.9:                                   # 0-3 s : la poussiere ecrit Merci 2026
         for k, a in (("merci", .15), ("year", .5)):
             p, u = gather(w, k, t, a, a + 1.05)
-            dots(c, p, w[k + "s"], .8 * (1 - sm(t, 2.1, 2.8)) * (.55 + .45 * u), GOLD)
+            dots(c, p, w[k + "s"], .8 * (1 - sm(t, 2.1, 2.8)) * (.55 + .45 * u), GLOW)
     if 4.45 < t < 8.5:                            # Merci redevient poussiere puis cadran
         n = len(w["merci"]); ang = np.arange(n) / n * 2 * np.pi - np.pi / 2
         order = np.argsort(w["merci"][:, 0]); src = w["merci"][order]
@@ -112,15 +120,19 @@ def lights(c, t):
         if t >= 7.85:                             # le cadran tombe dans le chiffre 6
             f = sm(t, 7.85, 8.15); cx, cy = SIX.anchor()
             pos = pos + (np.array([cx, cy]) - pos) * f; on = .8 * (1 - sm(t, 8.05, 8.3)) * np.ones(n)
-        dots(c, pos, w["mercis"], on * sm(t, 4.45, 4.65), GOLD)
+        dots(c, pos, w["mercis"], on * sm(t, 4.45, 4.65), GLOW)
     if 8.4 < t < 9.0:                             # aspiration avant l'explosion
         r = (1 - sm(t, 8.4, 9.0)) * 900 * (.35 + .65 * w["yearr"]) + 20
         a = w["yearp"] + t * 1.5
-        dots(c, np.c_[540 + np.cos(a) * r, 1000 + np.sin(a) * r], w["years"], .7 * sm(t, 8.4, 8.7), GOLD)
+        dots(c, np.c_[540 + np.cos(a) * r, 1000 + np.sin(a) * r], w["years"], .7 * sm(t, 8.4, 8.7), GLOW)
     if 9.1 < t < 10.9:                            # la poussiere ecrit Bonne annee
         u = sm(t, 9.1 + w["bonner"] * .25, 9.75 + w["bonner"] * .25)[:, None]
         pos = np.array([540, 1000]) + (w["bonne"] - [540, 1000]) * u
-        dots(c, pos, w["bonnes"], .8 * (1 - sm(t, 10.2, 10.8)), GOLD)
+        dots(c, pos, w["bonnes"], .8 * (1 - sm(t, 10.2, 10.8)), GLOW)
+    if 10.3 < t < 12.0:                           # puis l'image finale
+        u = sm(t, 10.3 + w["logor"] * .25, 11.1 + w["logor"] * .25)[:, None]
+        pos = np.array([540, 1000]) + (w["logo"] - [540, 1000]) * u
+        dots(c, pos, w["logos"], .85 * sm(u[:, 0], .25, .6) * (1 - sm(t, 11.4, 11.9)), GLOW)
     for t0, x, y, v, color, life, ph in w["shots"]:
         if t0 > 9.1 and t0 - .6 < t < t0:         # fusee montante
             for j in range(14):
@@ -128,7 +140,7 @@ def lights(c, t):
                 if u > 0:
                     yy = H + 40 + (y - H - 40) * (1 - (1 - u) ** 2)
                     c.drawCircle(x + math.sin(u * 9) * 5, yy, 4.2 - j * .25,
-                        sk.Paint(Color4f=col(CREAM, .8 * (1 - j / 14)), AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
+                        sk.Paint(Color4f=col(WHITE, .8 * (1 - j / 14)), AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
         age = t - t0
         if 0 <= age < 2.2:
             def at(s):
@@ -148,7 +160,7 @@ def lights(c, t):
                             sk.Paint(Color4f=col(mix, lv / 6), StrokeWidth=wd, StrokeCap=sk.Paint.kRound_Cap,
                                      AntiAlias=True, BlendMode=sk.BlendMode.kPlus))
 
-def ink(c, item, a, reveal=1.0, color=CREAM):
+def ink(c, item, a, reveal=1.0, color=WHITE):
     """Lettre nette ; reveal la decouvre de gauche a droite avec un bord doux."""
     if a <= 0 or reveal <= 0: return
     p = sk.Paint(Color4f=col(color, a), AntiAlias=True)
@@ -160,33 +172,35 @@ def ink(c, item, a, reveal=1.0, color=CREAM):
 
 def words(c, t):
     ink(c, MERCI, 1 - sm(t, 4.45, 4.75), sm(t, .95, 2.15))
-    if t < 2.5: ink(c, Y26, 1, sm(t, 1.3, 2.5))
+    if t < 2.5: ink(c, Y26, 1, sm(t, 1.3, 2.5), ORANGE)
     else:                                         # 202 ne bouge plus jamais
-        ink(c, FIXED, 1)
-        roll(c, SIX, SEVEN, float(sm(t, 8.06, 8.42)), sk.Paint(Color4f=col(CREAM), AntiAlias=True),
-             next_paint=sk.Paint(Color4f=col((1, .80, .42)), AntiAlias=True))
+        ink(c, FIXED, 1, 1, ORANGE)
+        roll(c, SIX, SEVEN, float(sm(t, 8.06, 8.42)), sk.Paint(Color4f=col(ORANGE), AntiAlias=True),
+             next_paint=sk.Paint(Color4f=col(tuple(a + (b - a) * float(sm(t, 9.0, 9.7)) for a, b in zip(WHITE, ORANGE))), AntiAlias=True))
     for n, t0 in ((3, 5), (2, 6), (1, 7)):
         if t0 <= t < t0 + 1:
             u = t - t0; s = 1 + .16 * math.exp(-u * 11); item = COUNT[n]; x, y = item.anchor()
             c.save(); c.translate(W / 2, RING[1]); c.scale(s, s); c.translate(-x, -y)
             ink(c, item, 1 - sm(u, .88, 1.0)); c.restore()
     ink(c, BONNE, 1, sm(t, 9.45, 10.35))
-    ink(c, BEMPS, sm(t, 10.9, 11.5), 1, GOLD)
+    if t > 11.1:                                  # la poussiere laisse place a l'image
+        c.drawImageRect(LOGO, LBOX, sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear),
+                        sk.Paint(Alphaf=float(sm(t, 11.15, 11.75)), AntiAlias=True))
 
 @lru_cache(4)
 def small(s): return sk.Surface(W // 4, H // 4)
 
 def draw(c, t):
     c.drawPaint(sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
-        [sk.Point(0, 0), sk.Point(0, H)], [0xFF040820, 0xFF0A1740, 0xFF132660], [0, .62, 1])))
+        [sk.Point(0, 0), sk.Point(0, H)], [0xFF030202, 0xFF070504, 0xFF0D0805], [0, .62, 1])))
     flash = sum(math.exp(-(t - s[0]) * 7) * s[3].__abs__().max() / 1200 for s in world()["shots"] if t >= s[0])
     if flash > .01:
         c.drawPaint(sk.Paint(Dither=True, BlendMode=sk.BlendMode.kPlus, Shader=sk.GradientShader.MakeRadial(
-            sk.Point(540, 800), 1300, [col((.50, .42, .40), min(.5, flash * .42)).toColor(), 0])))
+            sk.Point(540, 800), 1300, [col((.42, .17, .04), min(.5, flash * .42)).toColor(), 0])))
     s = small(0); q = s.getCanvas(); q.clear(0)   # halo : lumieres floutees a 1/4 de taille
     q.save(); q.scale(.25, .25); lights(q, t)
     glow = .45 + .35 * math.exp(-max(0, t - 8.3) * 3) * (t > 8.3)
-    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, GOLD); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3) * (1 - sm(t, 8.0, 8.12) + sm(t, 8.36, 8.5)), 1, GOLD)
+    if t > 2: ink(q, FIXED, glow * sm(t, 2, 3), 1, ORANGE); ink(q, SEVEN if t > 8.3 else SIX, glow * sm(t, 2, 3) * (1 - sm(t, 8.0, 8.12) + sm(t, 8.36, 8.5)), 1, ORANGE)
     q.restore()
     lights(c, t)
     for sig, a in ((9, .75), (30, .6)):
@@ -194,38 +208,38 @@ def draw(c, t):
         c.drawImageRect(s.makeImageSnapshot(), sk.Rect.MakeWH(W, H), sk.SamplingOptions(sk.FilterMode.kLinear), p)
     if t > 9:                                     # zone calme sous le texte
         a = .62 * float(sm(t, 9.3, 10.1))
-        c.drawRect(sk.Rect.MakeLTRB(0, 540, W, 1420), sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
-            [sk.Point(0, 540), sk.Point(0, 1420)], [0x00060C28, col((.024, .047, .157), a).toColor(),
-             col((.024, .047, .157), a).toColor(), 0x00060C28], [0, .22, .8, 1])))
+        c.drawRect(sk.Rect.MakeLTRB(0, 540, W, 1600), sk.Paint(Dither=True, Shader=sk.GradientShader.MakeLinear(
+            [sk.Point(0, 540), sk.Point(0, 1600)], [0x00050303, col((.018, .013, .010), a).toColor(),
+             col((.018, .013, .010), a).toColor(), 0x00050303], [0, .22, .8, 1])))
     words(c, t)
 
 def image(t):
     s = sk.Surface(W, H); draw(s.getCanvas(), t); return s.toarray(colorType=sk.kRGBA_8888_ColorType)[..., :3]
 
-BOARD = [(.6, "0,6 s", "La poussière d'or", "se rassemble"), (3.0, "3,0 s", "« Merci 2026 »", "net et immobile"),
+BOARD = [(.6, "0,6 s", "La poussière orange", "se rassemble"), (3.0, "3,0 s", "« Merci 2026 »", "net et immobile"),
          (4.8, "4,8 s", "« Merci » redevient", "poussière"), (5.3, "5,3 s", "3… le cadran", "se vide"),
          (7.4, "7,4 s", "1… « 202 »", "ne bouge jamais"), (8.22, "8,2 s", "Le 6 bascule", "et devient 7"),
          (9.25, "9,2 s", "2027 explose :", "premier feu"), (10.5, "10,5 s", "« Bonne année »", "se dessine"),
-         (12.35, "12,3 s", "Feux d'artifice,", "signature BEMPS"), (14.6, "14,6 s", "Image finale", "calme")]
+         (12.35, "12,3 s", "Feux d'artifice,", "image finale"), (14.6, "14,6 s", "Fin calme,", "tout est lisible")]
 
 def storyboard(out):
     w, h, g, cap = 400, 711, 32, 150
-    S = sk.Surface(g + 5 * (w + g), g + 2 * (h + cap)); c = S.getCanvas(); c.clear(0xFF0B0D14)
+    S = sk.Surface(g + 5 * (w + g), g + 2 * (h + cap)); c = S.getCanvas(); c.clear(0xFF1A1816)
     face = sk.Typeface.MakeFromFile(FONT)
     for i, (t, tc, a, b) in enumerate(BOARD):
         x, y = g + i % 5 * (w + g), g + i // 5 * (h + cap)
         arr = np.ascontiguousarray(np.dstack([image(t), np.full((H, W), 255, np.uint8)]))
         c.drawImageRect(sk.Image.fromarray(arr, colorType=sk.kRGBA_8888_ColorType), sk.Rect.MakeXYWH(x, y, w, h),
                         sk.SamplingOptions(sk.FilterMode.kLinear, sk.MipmapMode.kLinear))
-        for s, dy, size, k in ((tc, 36, 27, 0xFFFFC25C), (a, 72, 27, 0xFFF4F1E8), (b, 106, 27, 0xFFF4F1E8)):
+        for s, dy, size, k in ((tc, 36, 27, 0xFFF97316), (a, 72, 27, 0xFFF4F1E8), (b, 106, 27, 0xFFF4F1E8)):
             c.drawString(s, x, y + h + dy, sk.Font(face, size), sk.Paint(Color=k, AntiAlias=True))
     S.makeImageSnapshot().save(str(out), sk.kPNG)
 
 def segment(job):
     a, b, out = job
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-        "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "17", "-threads", "1", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)],
+        "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "faster",
+        "-crf", "16", "-threads", "1", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(out)],
         stdin=subprocess.PIPE)
     for f in range(a, b): p.stdin.write(image((f + .5) / FPS).tobytes())
     p.stdin.close(); assert p.wait() == 0

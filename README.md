@@ -1,6 +1,6 @@
 # cinetic-video-bonne-annee-2027
 
-Vidéo verticale de 15 s (1080×1920, 60 i/s) : « Merci 2026 », compte à rebours, puis « Bonne année 2027 », signée BEMPS.
+Vidéo verticale de 15 s (1080×1920, 60 i/s) : « Merci 2026 », compte à rebours, puis « Bonne année 2027 ». Thème noir profond, orange (#F97316) et blanc.
 Conçue avec le skill [Cinetic Studio](https://github.com/Leonxlnx/cinetic) (licence MIT, copie dans `.agents/skills/`).
 
 **[Voir ou télécharger la vidéo](bonne-annee-2027.mp4)** (bouton « Download raw file » sur GitHub)
@@ -12,6 +12,7 @@ Conçue avec le skill [Cinetic Studio](https://github.com/Leonxlnx/cinetic) (lic
 - `film.py` : le code de l'image
 - `bande_son.py` : le code du son
 - `docs/storyboard.png` : les 10 images clés
+- `assets/logo.png` : l'image de fin
 - `audio/` : la musique utilisée (« Fanfare for Space »), l'alternative et leurs extraits
 - `CREDITS.md` : crédits à recopier lors de la publication
 
